@@ -1269,7 +1269,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
         psych, med = d['psych_pct'], d['median_price']
         if psych >= PSYCH_HIGH:
             ending = d['top_ending'] or ".99"
-            return f"Match charm endings ({psych}% use them, led by {ending}). Price hero at {usd(round(med * (1 - HERO_UNDERCUT), 2))} ({int(HERO_UNDERCUT * 100)}% under median)."
+            return f"Match their charm endings ({psych}% use them, led by {ending}). Price hero at {usd(round(med * (1 - HERO_UNDERCUT), 2))} ({int(HERO_UNDERCUT * 100)}% under median)."
         if psych <= PSYCH_LOW:
             return f"Do NOT use charm endings ({psych}% use them, {d['round_pct']}% whole-dollar). Price on whole-dollar points at/above {usd(med)} median. Win on value/bundle/guarantee."
         return f"Mixed charm usage ({psych}%). Use charm endings below {usd(med)} median, whole-dollar above."
