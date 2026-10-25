@@ -765,7 +765,7 @@ class _PremiumSearchBar extends StatelessWidget {
             ),
             decoration: InputDecoration(
               border: InputBorder.none,
-              hintText: 'Search by name, website, or domain...',
+              hintText: 'Search competitors...',
               hintStyle: TextStyle(
                 color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
                 fontSize: 15,
@@ -2016,7 +2016,7 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                   _PremiumTextField(
                     controller: _nameCtrl,
                     label: 'Competitor Name',
-                    hint: 'e.g., Allbirds',
+                    hint: 'Enter competitor name',
                     icon: Icons.business_rounded,
                     validator: (v) =>
                         (v == null || v.trim().isEmpty) ? 'Name is required' : null,
@@ -2025,7 +2025,7 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                   _PremiumTextField(
                     controller: _websiteCtrl,
                     label: 'Website',
-                    hint: 'https://allbirds.com',
+                    hint: 'https://example.com',
                     icon: Icons.language_rounded,
                     keyboardType: TextInputType.url,
                   ),
@@ -2205,3 +2205,4 @@ class _PremiumTextField extends StatelessWidget {
     );
   }
 }
+

@@ -399,7 +399,7 @@ class _PremiumSearchBarState extends State<_PremiumSearchBar> {
                 ),
                 decoration: InputDecoration(
                   border: InputBorder.none,
-                  hintText: 'Search insights, trends, competitors...',
+                  hintText: 'Search insights...',
                   hintStyle: TextStyle(
                     color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
                     fontSize: 15,
