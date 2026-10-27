@@ -6,8 +6,12 @@ on:
     # المنطق داخل الكود (main.py) هو الذي يقرر من يُمسح حسب خطة كل مستخدم:
     # (Free: كل 24h، Pro: كل 6h، Pro Plus: كل 3h، Enterprise: كل 1h)
     # الاستيقاظ كل ساعة يضمن عدم تأخر أي مستخدم عن جدوله الزمني المحدد.
-    - cron: '0 * * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:  # تشغيل يدوي من GitHub
+
+concurrency:
+  group: velora-scan
+  cancel-in-progress: false
 
 jobs:
   scan-all:
@@ -21,6 +25,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: scrapers/requirements.txt
 
       - name: 📦 Install dependencies
         working-directory: ./scrapers
