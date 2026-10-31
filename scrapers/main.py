@@ -1726,7 +1726,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 matrix = render_margin_matrix(sc)
                 bp_rec = f"Product: {launch_label}. Launch cost F = {usd(sc['launch_cost'])} ({int(LAUNCH_COST_RATIO * 100)}% of {BASE_RUN_UNITS:,}-unit revenue {usd(launch_price * BASE_RUN_UNITS)}).\n{matrix}\nProfit = units × price × margin - F. Days-to-execute: 30. Success KPI: reach break-even volume within 60 days."
             else:
-                bp_rec = f"Product: {launch_label}. Base case: {int(BASE_MARGIN * 100)}% margin, {BASE_RUN_UNITS:,}-unit run, launch cost F = {usd(sc['launch_cost'])}. Break-even: {base_be:,} units; profit at {BASE_RUN_UNITS:,} units: {usd(sc['base']['cells'][1]['profit'])}. Days-to-execute: 30. Upgrade to Pro+ for full margin × volume matrix."
+                bp_rec = f"Product: {launch_label}. Base case: {int(BASE_MARGIN * 100)}% margin, {BASE_RUN_UNITS:,}-unit run, launch cost F = {usd(sc['launch_cost'])}. Break-even: {base_be:,} units; profit at {BASE_RUN_UNITS:,} units: {usd(sc['base']['cells'][1]['profit'])}. Days-to-execute: 30. Assumptions: margin and run-size are industry defaults; launch cost F is a modeled price-based estimate, not a measured cost; break-even and profit are computed from these inputs. Upgrade to Pro+ for full margin × volume matrix."
             out.append(self._mk("financial_blueprint", "Financial Execution Blueprint", bp_summary, bp_rec, "critical", wconf([(0.6, cs), (0.4, cd)]), ts, basis))
             
             quick_wins = self._build_quick_wins(d)
