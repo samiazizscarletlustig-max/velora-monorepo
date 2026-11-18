@@ -115,6 +115,9 @@ BASE_RUN_UNITS, LAUNCH_COST_RATIO = 1000, 0.25
 CONF_DIRECTIVE, CONF_WORKING = 0.75, 0.50
 VOICE_PREFIX = {"directive": "Directive:", "working": "Recommended:", "hypothesis": "Hypothesis to test:"}
 
+# Data quality gate (v5.2.1)
+DQ_CONF_PENALTY, DQ_MIN_UNIFORM_N, DQ_UNNAMED_SHARE = 0.25, 5, 0.50
+
 # Stockout guard
 CONTRACTION_MIN_ITEMS, CONTRACTION_MIN_OBS = 3, 3
 CONTRACTION_STABLE_RANGE, CONTRACTION_STABLE_SHARE = 0.05, 0.70
@@ -402,7 +405,7 @@ def compute_vulnerability(hhi, cov, promo_pct, n_gaps, velocity_pct, n_priced, n
     churn_why = f"{n_disappeared} product(s) vanished"
     if churn_scale < 1.0:
         churn_why += f"; scaled by coverage {cc:.2f}"
-    
+
     subs = {
         "concentration": (clamp((hhi - HHI_MODERATE) / (HHI_SUB_CEILING - HHI_MODERATE)), f"HHI {hhi:,.0f}"),
         "pricing_inconsistency": (clamp((cov - COV_DISCIPLINED) / (COV_SUB_CEILING - COV_DISCIPLINED)), f"within-category CoV {cov:.2f}"),
@@ -412,13 +415,13 @@ def compute_vulnerability(hhi, cov, promo_pct, n_gaps, velocity_pct, n_priced, n
         "thin_catalog": (clamp(1.0 - n_priced / 100.0), f"{n_priced} products"),
         "delisting_churn": (clamp(n_disappeared / 5.0) * churn_scale, churn_why),
     }
-    
+
     factors = []
     for key, label, weight in VULN_FACTORS:
         sub, why = subs[key]
         factors.append({"key": key, "label": label, "weight": weight, "sub": round(sub, 3),
                        "points": round(weight * sub, 2), "justification": why})
-    
+
     raw = round(sum(f["points"] for f in factors), 2)
     score = int(round(clamp(raw, 0.0, 100.0)))
     return {"score": score, "raw": raw, "factors": factors}
@@ -442,24 +445,24 @@ class HistoryIndex:
                 if r.get("product_title"): self.titles[key] = str(r.get("product_title"))
         self.scans = sorted(self.by_scan)
         self._series = {k: sorted(v.items()) for k, v in self.by_url.items()}
-    
+
     @property
     def n_scans(self) -> int: return len(self.scans)
-    
+
     @property
     def span_days(self) -> float:
         if len(self.scans) < 2: return 0.0
         return (self.scans[-1] - self.scans[0]).total_seconds() / 86400.0
-    
+
     def series(self, key: str) -> List[Tuple[datetime, float]]:
         return self._series.get(key, [])
-    
+
     def transitions(self) -> Iterator[Tuple[str, datetime, float, datetime, float]]:
         for key, series in self._series.items():
             for i in range(1, len(series)):
                 (d0, p0), (d1, p1) = series[i - 1], series[i]
                 yield key, d0, p0, d1, p1
-    
+
     def price_delta(self) -> Optional[Dict[str, Any]]:
         if len(self.scans) < 2: return None
         latest, prior = self.scans[-1], self.scans[-2]
@@ -478,7 +481,7 @@ class HistoryIndex:
             "latest_n": len(self.by_scan[latest]),
             "prior_scan_date": prior.isoformat(), "latest_scan_date": latest.isoformat(),
         }
-    
+
     def daily_avgs(self) -> List[Dict[str, Any]]:
         per_day: Dict[str, List[float]] = {}
         for dt in self.scans:
@@ -493,29 +496,29 @@ def classify_disappearance(raw_disappeared, previous_products, current_urls, his
     result = {"mode": "none", "stockouts": [], "contraction": None, "ratio": 0.0, "reason": "", "coverage": 1.0}
     n = len(raw_disappeared)
     if n == 0: return result
-    
+
     prev_n = max(len(previous_products), 1)
     ratio = n / prev_n
     result["ratio"] = ratio
-    
+
     if coverage is None:
         coverage = coverage_consistency(len(current_urls), len(previous_products))
         unexplained_shrink = len(previous_products) - len(current_urls) - n
         drift_pref = coverage < COVERAGE_TRUST_FLOOR and unexplained_shrink > 0
     else:
         drift_pref = coverage < COVERAGE_TRUST_FLOOR
-    
+
     result["coverage"] = coverage
-    
+
     if ratio <= MAX_PLAUSIBLE_STOCKOUT_RATIO and not drift_pref:
         result["mode"] = "stockout"
         result["stockouts"] = list(raw_disappeared)
         return result
-    
+
     prev_urls = {normalize_product_url(p.get("product_url")) for p in previous_products}
     prev_urls.discard("")
     replacement = len(set(current_urls) - prev_urls) / n
-    
+
     obs_counts, last_seen, last_prices, stable = [], [], [], 0
     for p in raw_disappeared:
         series = history.series(normalize_product_url(p.get("product_url")))
@@ -528,13 +531,13 @@ def classify_disappearance(raw_disappeared, previous_products, current_urls, his
                 mean = sum(vals) / len(vals)
                 if mean > 0 and (max(vals) - min(vals)) / mean <= CONTRACTION_STABLE_RANGE:
                     stable += 1
-    
+
     stable_share = stable / n
     together = (max(Counter(last_seen).values()) / n) if last_seen else 0.0
     mean_obs = sum(obs_counts) / n
     result["reason"] = f"stable={stable_share:.0%} together={together:.0%} replacement={replacement:.0%}"
     if drift_pref: result["reason"] += f" coverage={coverage:.0%}"
-    
+
     if (n >= CONTRACTION_MIN_ITEMS and stable_share >= CONTRACTION_STABLE_SHARE
         and together >= CONTRACTION_TOGETHER_SHARE and replacement <= CONTRACTION_MAX_REPLACEMENT):
         priced = [x for x in last_prices if x > 0]
@@ -553,7 +556,7 @@ def classify_disappearance(raw_disappeared, previous_products, current_urls, his
         }
     else:
         result["mode"] = "drift"
-    
+
     return result
 
 # ===================================================================
@@ -567,22 +570,22 @@ _QUADRANTS = {
 def build_portfolio_map(entries: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     pts = [e for e in entries if _num(e.get("avg")) > 0 and _num(e.get("hhi"), -1) >= 0]
     if len(pts) < 2: return None
-    
+
     xs, ys = [_num(e["avg"]) for e in pts], [_num(e["hhi"]) for e in pts]
     x_mid, y_mid = statistics.median(xs), statistics.median(ys)
     x_lo, x_hi, y_lo, y_hi = min(xs), max(xs), min(ys), max(ys)
     span_x = (x_hi - x_lo) or max(x_hi * 0.25, 1.0)
     span_y = (y_hi - y_lo) or max(y_hi * 0.25, 100.0)
-    
+
     points, quad_counts = [], Counter()
     for e, x, y in zip(pts, xs, ys):
         label = _QUADRANTS[(x > x_mid, y > y_mid)]
         quad_counts[label] += 1
         points.append({"name": str(e.get("name", "Competitor")), "x": round(x, 2), "y": round(y, 1), "quadrant": label})
-    
+
     win_x0, win_x1 = max(x_lo - 0.25 * span_x, 0.01), x_hi + 0.25 * span_x
     win_y0, win_y1 = max(y_lo - 0.25 * span_y, 0.0), min(y_hi + 0.25 * span_y, 10000.0)
-    
+
     best = (-1.0, x_mid, y_mid)
     for i in range(9):
         cx = win_x0 + (win_x1 - win_x0) * i / 8
@@ -590,12 +593,12 @@ def build_portfolio_map(entries: List[Dict[str, Any]]) -> Optional[Dict[str, Any
             cy = win_y0 + (win_y1 - win_y0) * j / 8
             dmin = min(math.hypot((cx - x) / span_x, (cy - y) / span_y) for x, y in zip(xs, ys))
             if dmin > best[0]: best = (dmin, cx, cy)
-    
+
     d, wx, wy = best
     white = {"avg_price": round(wx, 2), "hhi": round(wy, 1), "min_distance": round(d, 2),
              "quadrant": _QUADRANTS[(wx > x_mid, wy > y_mid)]}
     empty = [label for label in _QUADRANTS.values() if quad_counts.get(label, 0) == 0]
-    
+
     return {"points": points, "x_mid": round(x_mid, 2), "y_mid": round(y_mid, 1),
             "white_space": white, "empty_quadrants": empty,
             "quadrant_counts": {k: int(v) for k, v in quad_counts.items()}}
@@ -609,19 +612,19 @@ def interpret_signals(vel, scar, fresh, promo):
     active = [k for k, s in per.items() if s != "silent"]
     silent = [k for k, s in per.items() if s == "silent"]
     mean_sig = sum(vals.values()) / 4.0
-    
+
     if not active:
         return {"state": "silent", "per_signal": per, "headline": "No urgency signaling",
                 "detail": "Competes on brand equity, not discounts. Attack with value/positioning."}
-    
+
     state = "loud" if mean_sig >= LOUD_SIGNAL_MEAN else "mixed"
     parts = ", ".join(f"{k} {vals[k]:.1f}%" for k in active)
-    
+
     if state == "loud":
         head, meaning = "Heavy urgency signaling", "Inventory pressure or acquisition push. Counter with bundles."
     else:
         head, meaning = "Selective urgency signaling", "Contest active channels, compete on positioning where silent."
-    
+
     silent_txt = f" Silent: {', '.join(silent)}." if silent else ""
     return {"state": state, "per_signal": per, "headline": head,
             "detail": f"Active: {parts}.{silent_txt} {meaning}"}
@@ -637,7 +640,7 @@ class Config:
         self.max_retries = int(os.getenv("MAX_RETRIES", "3"))
         self.resend_api_key = os.getenv("RESEND_API_KEY")
         self.emails_enabled = bool(self.resend_api_key) and _EMAIL_AVAILABLE
-    
+
     def validate(self) -> bool:
         if not self.supabase_url or not self.supabase_key:
             print_error("Missing Supabase credentials")
@@ -653,7 +656,7 @@ class DatabaseManager:
     def __init__(self, supabase: Client):
         self.supabase = supabase
         self.logger = logging.getLogger('DatabaseManager')
-    
+
     def get_pending_competitors(self, force_all: bool = False) -> List[Dict[str, Any]]:
         try:
             response = self.supabase.table("competitors").select(
@@ -663,50 +666,50 @@ class DatabaseManager:
             if not rows:
                 self.logger.info("Found 0 competitors")
                 return []
-            
+
             user_ids = list({r.get('user_id') for r in rows if r.get('user_id')})
             tiers = {}
             if user_ids:
                 ures = self.supabase.table("users").select("id, tier").in_("id", user_ids).execute()
                 tiers = {u['id']: normalize_tier(u.get('tier')) for u in (ures.data or [])}
-            
+
             now = datetime.now(timezone.utc)
             pending, per_user = [], {}
-            
+
             for row in rows:
                 uid = row.get('user_id')
                 tier = tiers.get(uid, 'free') if uid else 'free'
                 limits = TIER_LIMITS.get(tier, TIER_LIMITS['free'])
                 per_user[uid] = per_user.get(uid, 0) + 1
-                
+
                 if per_user[uid] > limits['max_competitors']:
                     self.logger.info(f"[SKIP] {row.get('name')} (User: {uid}): tier cap")
                     continue
-                
+
                 if not force_all:
                     last = row.get('last_scan_at')
                     last_dt = parse_ts(last) if last else None
                     if last_dt is not None:
                         hours = (now - last_dt).total_seconds() / 3600
                         required = limits['scan_interval_hours']
+                        # Strict gate: scan only once elapsed >= required interval.
                         if hours < required:
-                            self.logger.info(f"[SKIP] {row.get('name')} ({tier}): {hours:.1f}h ago")
+                            self.logger.info(f"[SKIP] {row.get('name')} ({tier}): {hours:.1f}h < {required}h")
                             continue
-                        else:
-                            self.logger.info(f"[SCAN] {row.get('name')} ({tier}): READY ({hours:.1f}h >= {required}h)")
+                        self.logger.info(f"[SCAN] {row.get('name')} ({tier}): {hours:.1f}h >= {required}h")
                     else:
                         self.logger.info(f"[SCAN] {row.get('name')} ({tier}): Never scanned")
-                
+
                 row['_tier'] = tier
                 row['_limits'] = limits
                 pending.append(row)
-            
+
             self.logger.info(f"Found {len(pending)} competitors to scan")
             return pending
         except Exception as e:
             self.logger.error(f"Failed to fetch competitors: {e}")
             return []
-    
+
     def get_user_tier(self, user_id: Optional[str]) -> str:
         if not user_id: return 'free'
         try:
@@ -715,7 +718,7 @@ class DatabaseManager:
         except Exception as e:
             self.logger.warning(f"Could not fetch tier: {e}")
         return 'free'
-    
+
     def get_or_create_competitor(self, url: str, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
         try:
             for check_url in [url, url.rstrip("/") + "/" if not url.endswith("/") else url.rstrip("/")]:
@@ -723,7 +726,7 @@ class DatabaseManager:
                     "id, name, website, user_id"
                 ).eq("website", check_url).execute()
                 if response.data: return response.data[0]
-            
+
             store_name = urlparse(url).netloc.replace('www.', '').split('.')[0].capitalize()
             if not user_id:
                 result = self.supabase.auth.admin.list_users()
@@ -732,7 +735,7 @@ class DatabaseManager:
                     print_error("No users found")
                     return None
                 user_id = users[0]['id']
-            
+
             response = self.supabase.table("competitors").insert({
                 'name': store_name, 'website': url, 'user_id': user_id,
                 'created_at': datetime.now(timezone.utc).isoformat()
@@ -743,7 +746,7 @@ class DatabaseManager:
         except Exception as e:
             self.logger.error(f"Failed to create competitor: {e}")
             return None
-    
+
     def get_previous_products(self, competitor_id: str) -> List[Dict[str, Any]]:
         try:
             res = self.supabase.table("products").select(
@@ -753,7 +756,7 @@ class DatabaseManager:
         except Exception as e:
             self.logger.warning(f"Could not fetch previous products: {e}")
             return []
-    
+
     def upsert_products(self, products: List[Dict[str, Any]], chunk_size: int = DB_CHUNK_SIZE) -> int:
         total = 0
         for idx, batch in enumerate(_chunked(products, chunk_size), 1):
@@ -766,7 +769,7 @@ class DatabaseManager:
                 self.logger.error(f"Failed to upsert batch {idx}: {e}")
         self.logger.info(f"Upserted {total}/{len(products)} products")
         return total
-    
+
     @staticmethod
     def build_history_rows(products, competitor_id: str, recorded_at: str) -> List[Dict[str, Any]]:
         return [{
@@ -776,7 +779,7 @@ class DatabaseManager:
             "price": float(_num(p.get("current_price"))),
             "recorded_at": recorded_at,
         } for p in products if _num(p.get("current_price")) > 0]
-    
+
     def save_price_history(self, products, competitor_id: str, chunk_size: int = DB_CHUNK_SIZE, recorded_at: Optional[str] = None):
         now = recorded_at or datetime.now(timezone.utc).isoformat()
         history_rows = self.build_history_rows(products, competitor_id, now)
@@ -790,7 +793,7 @@ class DatabaseManager:
                 self.logger.warning(f"price_history insert failed batch {idx}: {e}")
         self.logger.info(f"Saved {total}/{len(history_rows)} price history records")
         return total
-    
+
     def has_previous_price_history(self, competitor_id: str) -> bool:
         try:
             res = self.supabase.table("price_history").select("id").eq(
@@ -800,7 +803,7 @@ class DatabaseManager:
         except Exception as e:
             self.logger.warning(f"Could not check price history: {e}")
             return False
-    
+
     def load_price_history(self, competitor_id: str, tier: str) -> Tuple[List[Dict[str, Any]], bool]:
         cap = TIER_DATA_CAPS[normalize_tier(tier)]['history_rows']
         rows, truncated = [], False
@@ -833,11 +836,11 @@ class DatabaseManager:
             print_warning(msg)
         rows.reverse()
         return rows, truncated
-    
+
     def get_price_delta(self, competitor_id: str, tier: str = 'free') -> Optional[Dict[str, Any]]:
         rows, _ = self.load_price_history(competitor_id, tier)
         return HistoryIndex(rows).price_delta()
-    
+
     def load_portfolio_snapshots(self, user_id: Optional[str]) -> Dict[str, Dict[str, Any]]:
         out = {}
         if not user_id: return out
@@ -865,7 +868,7 @@ class DatabaseManager:
             except Exception as e2:
                 self.logger.warning(f"Could not load portfolio: {e2}")
                 return out
-        
+
         for r in rows:
             cid = r.get("competitor_id")
             if not cid or cid in out: continue
@@ -875,7 +878,7 @@ class DatabaseManager:
             entry = self.parse_snapshot(r.get("summary"), str(name), r.get("created_at"))
             if entry: out[cid] = entry
         return out
-    
+
     @staticmethod
     def parse_snapshot(summary, name: str, created_at) -> Optional[Dict[str, Any]]:
         try:
@@ -896,7 +899,7 @@ class DatabaseManager:
             }
         except Exception:
             return None
-    
+
     def save_insights(self, insights: List[Dict[str, Any]], competitor_id: Optional[str] = None) -> bool:
         try:
             comp_id = competitor_id or (insights[0].get('competitor_id') if insights else None)
@@ -924,7 +927,7 @@ class DatabaseManager:
         except Exception as e:
             self.logger.error(f"Failed to save insights: {e}")
             return False
-    
+
     def save_blocked_insight(self, competitor_id: str, competitor_name: str, status_code, reason: str):
         timestamp = datetime.now(timezone.utc).isoformat()
         status_part = f" (HTTP {status_code})" if status_code else ""
@@ -945,7 +948,7 @@ class DatabaseManager:
             self.logger.info(f"Recorded 'scan_blocked' for {competitor_name}")
         except Exception as e:
             self.logger.error(f"Failed to save blocked insight: {e}")
-    
+
     def save_trend_insights(self, insights: List[Dict[str, Any]]) -> bool:
         try:
             formatted = [{
@@ -962,7 +965,7 @@ class DatabaseManager:
         except Exception as e:
             self.logger.error(f"Failed to save trend insights: {e}")
             return False
-    
+
     def update_competitor_scan_time(self, competitor_id: str) -> bool:
         try:
             self.supabase.table("competitors").update({
@@ -972,7 +975,7 @@ class DatabaseManager:
         except Exception as e:
             self.logger.error(f"Failed to update timestamp: {e}")
             return False
-    
+
     def get_watching_users(self, competitor_id: str) -> List[Dict[str, Any]]:
         try:
             comp_res = self.supabase.table("competitors").select("user_id").eq(
@@ -1009,6 +1012,8 @@ _VOICE_BLURB = {
 _TITLE_STOP = frozenset({"the", "and", "for", "with", "from", "of", "in", "a", "an", "to", "by",
                          "on", "at", "men", "mens", "women", "womens", "unisex", "pack", "set",
                          "size", "color", "colour"})
+# Normalized titles that count as "no real name" for the data quality gate
+_UNNAMED_TITLES = frozenset({"", "unknown", "unknown product", "untitled", "untitled product", "n/a", "none"})
 _GAP_LEXICON = {
     "technical": ("breathable", "waterproof", "performance", "technical", "series", "spec", "ultra", "max", "pro"),
     "emotional": tuple(sorted(_EMOTIVE_WORDS)),
@@ -1026,13 +1031,13 @@ class PremiumDeterministicMarketIntelligenceEngine:
     VELOCITY_KEYWORDS = ["bestseller", "best selling", "popular", "top rated", "favorite", "trending", "most loved"]
     SCARCITY_KEYWORDS = ["low stock", "selling fast", "limited", "final sale", "clearance", "last chance", "only a few left"]
     FRESHNESS_KEYWORDS = ["new in", "just dropped", "new arrival", "fresh", "launch"]
-    
+
     _CAT_RE = {}
     _PROMO_RE = _kw_regex(PROMOTION_KEYWORDS)
     _VEL_RE = _kw_regex(VELOCITY_KEYWORDS)
     _SCAR_RE = _kw_regex(SCARCITY_KEYWORDS)
     _FRESH_RE = _kw_regex(FRESHNESS_KEYWORDS)
-    
+
     def __init__(self, competitor, products, db=None, disappeared_products=None,
                  history_rows=None, portfolio=None, contraction=None, scan_diff=None):
         self.competitor = competitor
@@ -1048,13 +1053,13 @@ class PremiumDeterministicMarketIntelligenceEngine:
         self.portfolio = dict(portfolio or {})
         self.contraction = contraction
         self.scan_diff = scan_diff or {}
-        
+
         if not self._CAT_RE:
             type(self)._CAT_RE = {kw: _kw_regex([kw]) for kw in self.CATEGORY_KEYWORDS}
-        
+
         if history_rows is None and db is not None and self.comp_id:
             history_rows, _ = db.load_price_history(self.comp_id, self.tier)
-        
+
         self.hist = HistoryIndex(history_rows)
         self.items = [{
             "raw": str(p.get("title") or "").strip(),
@@ -1066,15 +1071,16 @@ class PremiumDeterministicMarketIntelligenceEngine:
         self._data = None
         self._rm_last = None
         self.snapshot_entry = {}
-    
+        self._dq_reasons: List[str] = []
+
     def generate_all_insights(self) -> List[Dict[str, Any]]:
         return self._generate_premium_insights()
-    
+
     def get_data(self) -> Dict[str, Any]:
         if self._data is None:
             self._data = self._analyze_data()
         return self._data
-    
+
     def _title_near_price(self, target_price: float) -> str:
         best_title, best_diff = "an unnamed product", float("inf")
         for r in self.rows:
@@ -1083,14 +1089,34 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 best_diff = diff
                 best_title = r["raw"] or best_title
         return best_title
-    
+
     @staticmethod
     def _format_sample_titles(samples: List[str], max_show: int = 2) -> str:
         shown = [f"'{t}'" for t in samples[:max_show] if t]
         if not shown: return ""
         if len(shown) == 1: return shown[0]
         return f"{shown[0]} and {shown[1]}"
-    
+
+    @staticmethod
+    def _anchor_label(d) -> str:
+        """Human-readable anchor for launch/bundle copy; never emits 'unknown'."""
+        if d['top_cat_samples']: return d['top_cat_samples'][0]
+        if d['top_cat'] == "unidentified": return "unidentified product"
+        return f"the {d['top_cat']} line"
+
+    def _data_quality_reasons(self) -> List[str]:
+        """Detect scraper garbage: uniform prices or mostly unnamed products."""
+        reasons = []
+        prices = [r["price"] for r in self.rows]
+        if len(prices) > DQ_MIN_UNIFORM_N and len(set(prices)) == 1:
+            reasons.append(f"all {len(prices)} priced products share one identical price ({usd(prices[0])})")
+        total = len(self.items)
+        if total > 0:
+            unnamed = sum(1 for i in self.items if i["norm"] in _UNNAMED_TITLES)
+            if unnamed / total > DQ_UNNAMED_SHARE:
+                reasons.append(f"{unnamed} of {total} products have missing or placeholder names")
+        return reasons
+
     def _psychological_stats(self) -> Dict[str, Any]:
         if not self.rows: return {"psych_pct": 0.0, "round_pct": 0.0, "top_ending": ""}
         cents = [int(round(r["price"] * 100)) % 100 for r in self.rows]
@@ -1102,23 +1128,23 @@ class PremiumDeterministicMarketIntelligenceEngine:
             "round_pct": round(sum(1 for c in cents if c == 0) / n * 100, 1),
             "top_ending": top_ending
         }
-    
+
     def _analyze_data(self) -> Dict[str, Any]:
         prices = [r["price"] for r in self.rows]
         if not prices: return {"error": "No pricing data"}
-        
+
         n = len(prices)
         avg_price = sum(prices) / n
         median_price = statistics.median(prices)
         try: stdev_price = statistics.stdev(prices) if n > 1 else 0.0
         except statistics.StatisticsError: stdev_price = 0.0
-        
+
         budget_threshold = avg_price * BUDGET_RATIO
         premium_threshold = avg_price * PREMIUM_RATIO
         budget_n = sum(1 for p in prices if p < budget_threshold)
         premium_n = sum(1 for p in prices if p > premium_threshold)
         mid_n = n - budget_n - premium_n
-        
+
         category_counts, category_samples, cat_prices = Counter(), {}, {}
         categorized = 0
         for r in self.rows:
@@ -1133,11 +1159,11 @@ class PremiumDeterministicMarketIntelligenceEngine:
                     if r["raw"] and r["raw"] not in samples and len(samples) < 2:
                         samples.append(r["raw"])
             categorized += 1 if hit else 0
-        
+
         velocity_samples, scarcity_samples, freshness_samples = [], [], []
         promotion_count = budget_promo_count = premium_promo_count = 0
         velocity_count = scarcity_count = freshness_count = 0
-        
+
         for it in self.items:
             title = it["norm"]
             promo_title = title.replace("off-white", "").replace("off white", "")
@@ -1154,25 +1180,25 @@ class PremiumDeterministicMarketIntelligenceEngine:
             if self._FRESH_RE.search(title):
                 freshness_count += 1
                 if it["raw"] and len(freshness_samples) < 2: freshness_samples.append(it["raw"])
-        
+
         top_categories = category_counts.most_common(5)
         total_cat = sum(category_counts.values())
         hhi = sum((c / total_cat) ** 2 for c in category_counts.values()) if total_cat > 0 else 0.0
         hhi_score = round(hhi * 10000, 1)
         hhi_interp = "highly concentrated" if hhi_score > HHI_HIGH else "moderately concentrated" if hhi_score > HHI_MODERATE else "diversified"
-        
+
         sorted_prices = sorted(prices)
         price_gaps = []
         for i in range(len(sorted_prices) - 1):
             gap = sorted_prices[i + 1] - sorted_prices[i]
             if gap > avg_price * PRICE_GAP_AVG_RATIO:
                 price_gaps.append({"from": round(sorted_prices[i], 2), "to": round(sorted_prices[i + 1], 2), "size": round(gap, 2)})
-        
+
         biggest = max(price_gaps, key=lambda g: g["size"]) if price_gaps else None
         largest_gap = ({"from": biggest["from"], "to": biggest["to"], "size": biggest["size"],
                        "ratio_to_avg": round(biggest["size"] / avg_price, 2)} if biggest
                       else {"from": 0.0, "to": 0.0, "size": 0.0, "ratio_to_avg": 0.0})
-        
+
         # Dual CoV
         cov = round(stdev_price / avg_price, 2) if avg_price > 0 else 0.0
         cov_info = within_category_cov(cat_prices, cov)
@@ -1180,20 +1206,20 @@ class PremiumDeterministicMarketIntelligenceEngine:
         cov_interp = ("inconsistent/opportunistic" if cov_w > COV_OPPORTUNISTIC
                      else "disciplined/confident" if cov_w < COV_DISCIPLINED else "moderate")
         structural_diverse = cov_info["basis"] == "category" and (cov - cov_w) >= COV_STRUCTURAL_GAP
-        
+
         # Coverage consistency
         prev_count = int(_num(self.scan_diff.get('prev_count')))
         cov_cons = coverage_consistency(len(self.products), prev_count)
         coverage_low = prev_count > 0 and cov_cons < COVERAGE_TRUST_FLOOR
         coverage_shift_pct = round(abs(len(self.products) - prev_count) / max(prev_count, 1) * 100, 1) if prev_count > 0 else 0.0
-        
+
         total_items = max(len(self.items), 1)
         promo_pct = round(promotion_count / total_items * 100, 1)
         velocity_pct = round(velocity_count / total_items * 100, 1)
         scarcity_pct = round(scarcity_count / total_items * 100, 1)
         freshness_pct = round(freshness_count / total_items * 100, 1)
-        
-        top_cat = top_categories[0] if top_categories else ("unknown", 0)
+
+        top_cat = top_categories[0] if top_categories else ("unidentified", 0)
         top_cat_pct = round(top_cat[1] / n * 100, 1)
         price_delta = self.hist.price_delta()
         vuln = compute_vulnerability(hhi_score, cov_w, promo_pct, len(price_gaps), velocity_pct, n,
@@ -1201,7 +1227,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
         psych = self._psychological_stats()
         seg = {"budget": round(budget_n / n * 100, 1), "mid": round(mid_n / n * 100, 1), "premium": round(premium_n / n * 100, 1)}
         n_scans = self.hist.n_scans
-        
+
         return {
             "competitor_name": self.name, "tier_context": self.tier,
             "total_products_scanned": len(self.items), "products_with_pricing": n,
@@ -1232,31 +1258,37 @@ class PremiumDeterministicMarketIntelligenceEngine:
             "n_scans": n_scans, "history_span_days": round(self.hist.span_days, 1),
             "cs": clamp(n / 60.0), "cd": clamp((n_scans - 1) / 5.0), "cc": round(categorized / n, 3),
         }
-    
+
     def _basis(self, d) -> str:
         return f"basis: {d['products_with_pricing']} priced products, {d['n_scans']} scans"
-    
+
     def _mk(self, typ, title, summary, rec, severity, conf, ts, basis="", tag=True) -> Dict[str, Any]:
         conf = round(clamp(_num(conf)), 2)
+        # Data quality gate: downgrade (never skip) and make the label match the warning.
+        dq = bool(self._dq_reasons) and typ != "chart_bundle"
+        if dq and tag:
+            conf = round(clamp(min(conf - DQ_CONF_PENALTY, CONF_WORKING - 0.01)), 2)
         label = voice_label(conf)
         if tag:
             suffix = f"; {basis}" if basis else ""
             summary = f"{summary}\n[Confidence {conf:.2f} - {label.upper()}{suffix}]"
             rec = f"{VOICE_PREFIX[label]} {rec}"
+        if dq:
+            summary = f"⚠️ Data quality concern: {'; '.join(self._dq_reasons)}. Treat as HYPOTHESIS, not DIRECTIVE.\n{summary}"
         return {
             "competitor_id": self.comp_id, "type": typ, "title": title, "summary": summary,
             "ai_recommendation": rec, "severity": severity, "created_at": ts, "confidence": conf,
             "detailed_analysis": f"confidence={conf:.2f}; voice={label}; {basis}".strip("; "),
         }
-    
+
     def _launch_plan(self, d) -> Tuple[float, str]:
         if d['largest_gap_size'] > 0:
             price = round((d['largest_gap_from'] + d['largest_gap_to']) / 2, 2)
             return price, f"Gap-filler at {usd(price)}"
-        anchor = d['top_cat_samples'][0] if d['top_cat_samples'] else f"the {d['top_cat']} line"
+        anchor = self._anchor_label(d)
         price = round(d['avg_price'] * PREMIUM_ALT_MULT, 2)
         return price, f"Premium alternative to '{anchor}' at {usd(price)}"
-    
+
     def _dual_cov_text(self, d) -> str:
         raw, cw, k = d['cov'], d['cov_within'], d['n_cov_cats']
         if d['cov_basis'] != 'category':
@@ -1264,7 +1296,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
         if (raw - cw) >= COV_STRUCTURAL_GAP:
             return f"cross-category CoV {raw} (range breadth); within-category CoV {cw} ({k} categories) = {d['cov_interp']}"
         return f"cross-category CoV {raw} ≈ within-category CoV {cw} ({k} categories) = {d['cov_interp']}"
-    
+
     def _price_architecture_rec(self, d) -> str:
         psych, med = d['psych_pct'], d['median_price']
         if psych >= PSYCH_HIGH:
@@ -1273,12 +1305,12 @@ class PremiumDeterministicMarketIntelligenceEngine:
         if psych <= PSYCH_LOW:
             return f"Do NOT use charm endings ({psych}% use them, {d['round_pct']}% whole-dollar). Price on whole-dollar points at/above {usd(med)} median. Win on value/bundle/guarantee."
         return f"Mixed charm usage ({psych}%). Use charm endings below {usd(med)} median, whole-dollar above."
-    
+
     def _cross_reference_text(self, d) -> Tuple[str, str]:
         hhi, top_pct, cw, gap, top_cat = d['hhi_score'], d['top_cat_pct'], d['cov_within'], d['largest_gap_size'], d['top_cat']
         has_gap = gap > 0
         spec_price = usd(round(d['median_price'] * (1 - SPECIALIST_UNDERCUT), 2))
-        
+
         if hhi > HHI_HIGH and top_pct > 20:
             if has_gap:
                 summary = f"Highly concentrated (HHI {hhi}) + {d['cov_interp']} pricing (within-category CoV {cw}). {usd(gap)} gap beside '{top_cat}' ({top_pct}% of catalog)."
@@ -1298,7 +1330,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 summary = f"{zone} (HHI {hhi}, '{top_cat}' {top_pct}%), {d['cov_interp']} pricing (CoV {cw}). No gap, dense pricing."
                 rec = f"Bundle core '{top_cat}' items with accessories to raise perceived value without touching price."
         return summary, rec
-    
+
     def _build_quick_wins(self, d) -> List[str]:
         wins, med = [], d['median_price']
         if d['promo_pct'] < 5:
@@ -1317,18 +1349,18 @@ class PremiumDeterministicMarketIntelligenceEngine:
         if d['top_cat_samples']:
             wins.append(f"Add complementary accessory to '{d['top_cat_samples'][0]}' to raise basket value.")
         return wins[:4]
-    
+
     def _build_timeline(self, d, be_units: int) -> str:
         if d['largest_gap_size'] > 0:
             price = round((d['largest_gap_from'] + d['largest_gap_to']) / 2, 2)
             d30 = f"30 Days: Launch {usd(price)} gap-filler, validate against {be_units:,} break-even units."
         else:
-            anchor = d['top_cat_samples'][0] if d['top_cat_samples'] else d['top_cat']
+            anchor = self._anchor_label(d)
             d30 = f"30 Days: Launch bundled offer around '{anchor}', validate against {be_units:,} break-even units."
         d60 = f"60 Days: Press on concentration (HHI {d['hhi_score']}) by adding SKUs adjacent to '{d['top_cat']}' ({d['top_cat_pct']}% of catalog)."
         d90 = f"90 Days: Keep own within-category CoV ≤ {min(d['cov_within'], COV_DISCIPLINED)} vs their {d['cov_within']}, convert captured segment to repeat purchases."
         return f"{d30}\n{d60}\n{d90}"
-    
+
     def _response_model(self, d) -> Dict[str, Any]:
         thr = PRICE_STABLE_THRESHOLD_PCT
         per = {}
@@ -1340,27 +1372,27 @@ class PremiumDeterministicMarketIntelligenceEngine:
             if abs(move) >= thr:
                 rec["moves"] += 1
                 if move < 0: rec["cuts"] += 1
-        
+
         tracked = len(per)
         cut_skus = sum(1 for r in per.values() if r["cuts"] > 0)
         move_skus = sum(1 for r in per.values() if r["moves"] > 0)
         have_hist = tracked > 0
         cut_share = cut_skus / tracked if have_hist else 0.0
         move_share = move_skus / tracked if have_hist else 0.0
-        
+
         n_scans = d['n_scans']
         cov_w = d['cov_within']
         cov_hold = 1 - clamp(cov_w / COV_OPPORTUNISTIC)
         e_hold = cov_hold * (1 - clamp(move_share / 0.50)) if have_hist else cov_hold
         e_promo = clamp(d['promo_pct'] / 20.0)
         e_cut_raw = (0.6 * clamp(cut_share / 0.25) + 0.4 * clamp(move_share / 0.50)) if have_hist else CUT_PRIOR_NO_HISTORY
-        
+
         never_cut = have_hist and cut_skus == 0
         e_cut = min(e_cut_raw, e_hold) if never_cut else e_cut_raw
-        
+
         total = e_hold + e_promo + e_cut + 0.3
         probs = {"hold": (e_hold + 0.1) / total, "promo": (e_promo + 0.1) / total, "cut": (e_cut + 0.1) / total}
-        
+
         if not have_hist:
             cut_basis = "no history: uninformed prior"
         elif never_cut and n_scans >= HISTORY_MIN_SCANS:
@@ -1369,10 +1401,10 @@ class PremiumDeterministicMarketIntelligenceEngine:
             cut_basis = f"no cuts yet: 0 of {tracked} SKUs cut in {n_scans} scans (short history)"
         else:
             cut_basis = f"{cut_skus} of {tracked} SKUs ({cut_share * 100:.0f}%) cut at least once across {n_scans} scans"
-        
+
         hold_basis = f"within-category CoV {cov_w} ({d['cov_interp']}); {move_skus} of {tracked} SKUs repriced across {n_scans} scans" if have_hist else f"within-category CoV {cov_w} ({d['cov_interp']}); no history"
         promo_basis = f"promo share {d['promo_pct']}% of titles"
-        
+
         conf = wconf([(0.3, d['cs']), (0.4, n_tr / 200.0), (0.3, (d['n_scans'] - 1) / 4.0)])
         rm = {
             "probs": probs, "tracked": tracked, "cut_skus": cut_skus, "move_skus": move_skus,
@@ -1382,7 +1414,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
         }
         self._rm_last = rm
         return rm
-    
+
     def _sku_pressure(self, d) -> Optional[Dict[str, Any]]:
         thr = PRICE_STABLE_THRESHOLD_PCT
         per = {}
@@ -1393,7 +1425,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
             if abs(move) >= thr:
                 rec["moves"] += 1
                 rec["abs_sum"] += abs(move)
-        
+
         ranked, qualifying = [], 0
         for key, r in per.items():
             if r["trans"] < SKU_MIN_TRANSITIONS: continue
@@ -1407,19 +1439,19 @@ class PremiumDeterministicMarketIntelligenceEngine:
             ranked.append({"key": key, "title": self.hist.titles.get(key, key), "pi": round(pi, 1),
                           "moves": int(r["moves"]), "trans": int(r["trans"]),
                           "mean_abs": round(mean_abs, 1), "net": round(net, 1)})
-        
+
         if not ranked: return None
         ranked.sort(key=lambda x: -x["pi"])
         conf = wconf([(0.4, qualifying / 15.0), (0.6, (d['n_scans'] - 1) / 5.0)])
         return {"top": ranked[:SKU_PRESSURE_TOP_N], "qualifying": qualifying, "volatile": len(ranked), "conf": conf}
-    
+
     def _language_fingerprint(self, d) -> Optional[Dict[str, Any]]:
         titles = [r["norm"] for r in self.rows if r["norm"]]
         if len(titles) < 10: return None
         n = len(titles)
         words_per, tech_n, emo_n, mini_n, long_n = [], 0, 0, 0, 0
         all_tokens = []
-        
+
         for t in titles:
             toks = _WORD_RE.findall(t)
             words_per.append(len(toks))
@@ -1428,7 +1460,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
             if any(w in _EMOTIVE_WORDS for w in toks): emo_n += 1
             if len(toks) <= 3: mini_n += 1
             if len(toks) >= 8: long_n += 1
-        
+
         shares = {"technical": round(tech_n / n * 100, 1), "emotional": round(emo_n / n * 100, 1), "minimalist": round(mini_n / n * 100, 1)}
         ordered = sorted(shares, key=lambda k: -shares[k])
         top, second, gap_voice = ordered[0], ordered[1], ordered[-1]
@@ -1436,12 +1468,12 @@ class PremiumDeterministicMarketIntelligenceEngine:
         margin = clamp((shares[top] - shares[second]) / 50.0)
         sw = sorted(words_per)
         diversity = round(len(set(all_tokens)) / len(all_tokens), 2) if all_tokens else 0.0
-        
+
         tok_counts = Counter(t for t in all_tokens if len(t) >= 3 and t not in _TITLE_STOP and not re.search(r"\d", t))
         top_tokens = tok_counts.most_common(6)
         used_set = set(all_tokens)
         omitted = [w for w in _GAP_LEXICON.get(gap_voice, ()) if w not in used_set][:6]
-        
+
         return {
             "n": n, "shares": shares, "voice": voice, "gap_voice": gap_voice,
             "mean_words": round(sum(words_per) / n, 1), "median_words": round(statistics.median(words_per), 1),
@@ -1450,11 +1482,11 @@ class PremiumDeterministicMarketIntelligenceEngine:
             "top_tokens": top_tokens, "omitted": omitted,
             "conf": wconf([(0.6, n / 40.0), (0.4, margin)]),
         }
-    
+
     def _seasonality(self, d) -> Optional[Dict[str, Any]]:
         trans = list(self.hist.transitions())
         if len(trans) < SEASON_MIN_TRANSITIONS or self.hist.span_days < SEASON_MIN_SPAN_DAYS: return None
-        
+
         thr = PRICE_STABLE_THRESHOLD_PCT
         obs, cuts, total_cuts = Counter(), Counter(), 0
         for _k, _d0, p0, d1, p1 in trans:
@@ -1466,11 +1498,11 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 obs[b] += 1
                 if is_cut: cuts[b] += 1
             total_cuts += 1 if is_cut else 0
-        
+
         n_tr = len(trans)
         overall = total_cuts / n_tr
         patterns = []
-        
+
         if overall > 0:
             for dow in range(7):
                 key = ("dow", dow)
@@ -1490,12 +1522,12 @@ class PremiumDeterministicMarketIntelligenceEngine:
                     rate = cuts[key] / obs[key]
                     if rate >= SEASON_LIFT * overall:
                         patterns.append(f"cuts cluster at {label} ({rate * 100:.1f}% vs {overall * 100:.1f}% overall)")
-        
+
         conf = wconf([(0.4, total_cuts / 20.0), (0.6, self.hist.span_days / 28.0)])
         return {"patterns": patterns, "n_tr": n_tr, "total_cuts": total_cuts, "overall": overall,
                 "span_days": round(self.hist.span_days, 1), "conf": conf,
                 "span_raw": self.hist.span_days, "n_scans": self.hist.n_scans}
-    
+
     def _seasonality_path_text(self, se) -> str:
         conf = se['conf']
         if conf >= CONF_DIRECTIVE: return ""
@@ -1509,12 +1541,12 @@ class PremiumDeterministicMarketIntelligenceEngine:
             elif se['total_cuts'] == 0: parts.append(f"{label} unreachable until first cut observed")
             else: parts.append(f"{label} not reachable at current cut rate")
         return " Path to confidence: " + "; ".join(parts) + "."
-    
+
     def _portfolio_view(self, d) -> List[Dict[str, Any]]:
         entries = [dict(v) for k, v in self.portfolio.items() if k != self.comp_id]
         entries.append({"name": self.name, "avg": d['avg_price'], "hhi": d['hhi_score']})
         return entries
-    
+
     def _snapshot(self, d) -> Dict[str, Any]:
         pdv = d['price_delta']
         return {
@@ -1525,7 +1557,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
             "cov_within": d['cov_within'],
             "vuln_points": {f['key']: f['points'] for f in d['vulnerability']['factors']},
         }
-    
+
     def _vuln_trajectory(self, d) -> str:
         prior = self.portfolio.get(self.comp_id) if self.comp_id else None
         if not prior or not (prior.get('scan_at') or prior.get('avg')) or 'vulnerability' not in prior: return ""
@@ -1542,11 +1574,16 @@ class PremiumDeterministicMarketIntelligenceEngine:
                     verb = "eased" if delta_pts < 0 else "worsened"
                     line += f"; largest mover: {f['label'].lower()} {verb} by {abs(delta_pts):.1f} pts"
         return line + "."
-    
+
     def _generate_premium_insights(self) -> List[Dict[str, Any]]:
         d = self.get_data()
         if "error" in d: return self._generate_fallback_insights()
-        
+
+        # Data quality gate: flag suspicious scraper output; _mk downgrades confidence.
+        self._dq_reasons = self._data_quality_reasons()
+        if self._dq_reasons:
+            self.logger.warning(f"[ENGINE] WARN data quality gate for {self.name}: {'; '.join(self._dq_reasons)}")
+
         ts = datetime.now(timezone.utc).isoformat()
         paid = self.rank >= TIER_RANK['pro']
         deep = self.rank >= TIER_RANK['pro_plus']
@@ -1559,7 +1596,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
         sc = margin_scenarios(launch_price)
         base_be = sc['base']['breakeven_units']
         out = []
-        
+
         # Executive summary
         vuln_level = "HIGH" if score > 70 else "MEDIUM" if score > 40 else "LOW"
         seg = d['dominant_segment']
@@ -1574,21 +1611,21 @@ class PremiumDeterministicMarketIntelligenceEngine:
             f"Vulnerability Score: {score}/100 ({vuln_level})."
         )
         if pdv: exec_summary += f" Average prices have {price_delta_phrase(pdv['pct_change'])} since last scan."
-        
+
         if score > 70: exec_rec = f"Critical weaknesses. Review strategic insights for data-backed counter-moves."
         elif score > 40: exec_rec = f"Notable vulnerabilities in specific areas. Review strategic insights."
         else: exec_rec = f"Limited exploitable weakness. Compete on differentiation."
-        
+
         out.append(self._mk("executive_summary", "Market Overview", exec_summary, exec_rec,
                            "high" if score > 70 else "medium", wconf([(0.7, cs), (0.3, cc)]), ts, basis))
-        
+
         # Stockout teaser (free only)
         if self.disappeared_products and self.tier == 'free':
             out.append(self._mk(TEASER_TYPE, "Stockout Signal Detected",
                 f"Detected {len(self.disappeared_products)} product(s) no longer listed — possible stockout or delisting.",
                 "Upgrade to Pro to see which products, last known prices, and targeted action plan.",
                 "medium", wconf([(0.5, (self.scan_diff.get('prev_count', 0)) / 60.0), (0.5, 1.0)]), ts, basis, tag=False))
-        
+
         # Product gap
         if d['largest_gap_size'] > 0:
             lower_title = self._title_near_price(d['largest_gap_from'])
@@ -1602,7 +1639,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 f"No exploitable gap: price ladder from {usd(d['min_price'])} to {usd(d['max_price'])} is continuous (largest jump under {int(PRICE_GAP_AVG_RATIO * 100)}% of {usd(d['avg_price'])} avg). Gap-filling strategy would fail.",
                 f"Don't chase a gap that isn't there. Compete on bundle value, subscription, or service wrap around {usd(d['median_price'])} median item.",
                 "medium", wconf([(1.0, cs)]), ts, basis))
-        
+
         # Category dominance
         cat_phrase = f", such as '{d['top_cat_samples'][0]}'" if d['top_cat_samples'] else ""
         if d['hhi_score'] > HHI_HIGH:
@@ -1614,7 +1651,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
         out.append(self._mk("category_dominance", "Category Concentration Risk",
             f"Catalog is {d['hhi_interp']} (HHI {d['hhi_score']}). Top category '{d['top_cat']}'{cat_phrase} represents {d['top_cat_pct']}% of priced products ({d['top_cat_count']} of {d['products_with_pricing']}).",
             cat_rec, "high" if d['hhi_score'] > HHI_HIGH else "medium", wconf([(0.6, cs), (0.4, cc)]), ts, basis))
-        
+
         # Promotional intensity
         low_promo = d['promo_pct'] < 10
         out.append(self._mk("competitive_threat", "Promotional Intensity Analysis",
@@ -1622,7 +1659,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
             f"Run targeted {int(FLASH_DISCOUNT * 100)}% flash campaign on mid-tier staples (~{usd(round(d['median_price'] * (1 - FLASH_DISCOUNT), 2))} vs median) to capture price-sensitive shoppers." if low_promo
             else "Counter promotional blitz with value-added bundles rather than price cuts.",
             "medium", wconf([(1.0, cs)]), ts, basis))
-        
+
         # Pricing warfare (dual-CoV)
         inconsistent = d['cov_within'] > COV_OPPORTUNISTIC
         out.append(self._mk("pricing_warfare", "Pricing Discipline Assessment",
@@ -1630,7 +1667,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
             f"Make predictability your edge: hold own within-category CoV under {COV_DISCIPLINED} vs their {d['cov_within']}." if inconsistent
             else "Study their pricing discipline as benchmark, use targeted promotions in peripheral categories.",
             "high" if inconsistent else "medium", wconf([(1.0, cs)]), ts, basis))
-        
+
         # Historical shift
         if pdv and abs(pdv['pct_change']) >= PRICE_STABLE_THRESHOLD_PCT:
             rose = pdv['pct_change'] > 0
@@ -1645,7 +1682,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 f"Since last scan, avg price has {price_delta_phrase(pdv['pct_change'])} at {usd(pdv['latest_avg'])}, indicating confidence in margin structure.",
                 f"Use stability window to test own pricing in +/-{int(PRICE_TEST_BAND * 100)}% band on comparable products.",
                 "medium", wconf([(0.4, cs), (0.6, pdv['overlap_n'] / max(pdv['latest_n'], 1))]), ts, basis))
-        
+
         # Velocity & scarcity
         if d['velocity_pct'] > 0 or d['scarcity_pct'] > 0:
             vel_phrase = f", including {self._format_sample_titles(d['velocity_samples'])}" if d['velocity_samples'] else ""
@@ -1654,7 +1691,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 f"Title analysis: {d['velocity_pct']}% carry bestseller/popularity tags{vel_phrase}, {d['scarcity_pct']}% show scarcity signals.",
                 f"Don't price-war items like '{anchor}'. Launch complementary cross-sell or premium alternative near {usd(round(d['median_price'] * PREMIUM_ALT_MULT, 2))} ({PREMIUM_ALT_MULT}x median).",
                 "high", wconf([(0.5, cs), (0.5, (d['velocity_count'] + d['scarcity_count']) / 10.0)]), ts, basis))
-        
+
         # Freshness
         if d['freshness_pct'] > 0:
             fresh_phrase = f", such as {self._format_sample_titles(d['freshness_samples'])}" if d['freshness_samples'] else ""
@@ -1662,7 +1699,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 f"Actively pushing new inventory: {d['freshness_pct']}% tagged 'New In' or 'Just Dropped'{fresh_phrase}.",
                 "Counter not by matching speed, but by establishing 'evergreen' staple with lifetime guarantee.",
                 "medium", wconf([(0.5, cs), (0.5, d['freshness_count'] / 10.0)]), ts, basis))
-        
+
         # Price architecture
         psych = d['psych_pct']
         spread = round(d['max_price'] - d['min_price'], 2)
@@ -1674,15 +1711,15 @@ class PremiumDeterministicMarketIntelligenceEngine:
         if abs(gap_mm) <= d['avg_price'] * 0.005: shape = "mean and median coincide"
         elif gap_mm > 0: shape = "mean pulled up by premium outliers, real volume sits lower"
         else: shape = "distribution skews toward higher prices, average understates typical buy"
-        
+
         out.append(self._mk("price_architecture", "Price Architecture & Psychological Pricing Deep Dive",
             f"{d['competitor_name']}'s price ladder spans {usd(d['min_price'])} to {usd(d['max_price'])} ({usd(spread)} spread, {spread_x}x avg), anchored near {usd(d['p90_price'])} (90th percentile) and {usd(d['p10_price'])} (10th percentile). {psych}% end in charm ending (.99/.95/.97/.49/.90/.88), {d['round_pct']}% whole-dollar — {psych_word} use signals {position} positioning. With {usd(d['median_price'])} median vs {usd(d['avg_price'])} mean, {shape}. Dispersion: {self._dual_cov_text(d)}",
             self._price_architecture_rec(d), "medium", wconf([(1.0, cs)]), ts, basis))
-        
+
         # Delta since last scan
         delta = self._delta_insight(d, ts, basis, deep)
         if delta: out.append(delta)
-        
+
         # Paid tier insights
         if paid:
             if self.disappeared_products:
@@ -1700,7 +1737,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                     oos_sev = "medium"
                 out.append(self._mk("out_of_stock_signal", "Competitor Stockout/Delisting Detected",
                     oos_summary, oos_rec, oos_sev, oos_conf, ts, basis))
-            
+
             vuln_lines = "\n".join(f"- {f['label']}: {f['points']:.1f}/{f['weight']:.0f} pts (sub-score {f['sub']:.2f}; {f['justification']})" for f in vuln['factors'])
             verdict = ("Critical strategic weaknesses to exploit immediately." if score > 70
                       else "Notable vulnerabilities in specific areas." if score > 40
@@ -1715,12 +1752,12 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 else "Differentiation strategy: compete on brand storytelling or niche specialization.",
                 "critical" if score > 70 else "high" if score > 40 else "medium",
                 wconf([(0.5, cs), (0.3, cd), (0.2, cc)]), ts, basis))
-            
+
             # Financial blueprint
             if d['largest_gap_size'] > 0:
                 bp_summary = f"Detailed rollout plan to fill {usd(d['largest_gap_size'])} whitespace between {usd(d['largest_gap_from'])} and {usd(d['largest_gap_to'])}."
             else:
-                anchor_line = d['top_cat_samples'][0] if d['top_cat_samples'] else f"the {d['top_cat']} line"
+                anchor_line = self._anchor_label(d)
                 bp_summary = f"No exploitable gap — targets premium alternative to '{anchor_line}' to win on value."
             if deep:
                 matrix = render_margin_matrix(sc)
@@ -1728,22 +1765,22 @@ class PremiumDeterministicMarketIntelligenceEngine:
             else:
                 bp_rec = f"Product: {launch_label}. Base case: {int(BASE_MARGIN * 100)}% margin, {BASE_RUN_UNITS:,}-unit run, launch cost F = {usd(sc['launch_cost'])}. Break-even: {base_be:,} units; profit at {BASE_RUN_UNITS:,} units: {usd(sc['base']['cells'][1]['profit'])}. Days-to-execute: 30. Assumptions: margin and run-size are industry defaults; launch cost F is a modeled price-based estimate, not a measured cost; break-even and profit are computed from these inputs. Upgrade to Pro+ for full margin × volume matrix."
             out.append(self._mk("financial_blueprint", "Financial Execution Blueprint", bp_summary, bp_rec, "critical", wconf([(0.6, cs), (0.4, cd)]), ts, basis))
-            
+
             quick_wins = self._build_quick_wins(d)
             out.append(self._mk("quick_wins", "Quick Wins (Execute in 7 Days)",
                 "\n".join(f"- {w}" for w in quick_wins),
                 "Assign owner to each item today, review results at day 7 against next scan.",
                 "high", wconf([(0.7, cs), (0.3, cd)]), ts, basis))
-            
+
             out.append(self._mk("strategic_timeline", "Strategic Timeline (30-60-90 Day)",
                 self._build_timeline(d, base_be),
                 "Assign dedicated owner and check-in date to each milestone.",
                 "medium", wconf([(0.7, cs), (0.3, cd)]), ts, basis))
-            
+
             cross_summary, cross_rec = self._cross_reference_text(d)
             out.append(self._mk("cross_reference", "Cross-Reference Strategic Analysis",
                 cross_summary, cross_rec, "high", wconf([(0.5, cs), (0.5, cc)]), ts, basis))
-            
+
             # Catalog contraction
             if self.contraction:
                 c = self.contraction
@@ -1753,11 +1790,11 @@ class PremiumDeterministicMarketIntelligenceEngine:
                     f"{c['count']} of {c['prev_count']} SKUs ({c['ratio'] * 100:.0f}%) vanished in single scan. {c['stable_share'] * 100:.0f}% held price range within {int(CONTRACTION_STABLE_RANGE * 100)}% over mean {c['mean_obs']} observations, {c['together_share'] * 100:.0f}% last seen in same scan. Only {c['replacement'] * 100:.0f}% as many new SKUs appeared. Indicates collection retirement, not URL drift. Last-known prices: {usd(c['price_low'])} to {usd(c['price_high'])} (avg {usd(c['avg_last_price'])}).{ex_txt}",
                     f"Treat vacated {usd(c['price_low'])}-{usd(c['price_high'])} band as open shelf space: place closest substitute within {ACTION_WINDOW}, don't treat as temporary stockout.",
                     "high", c['confidence'], ts, basis))
-            
+
             # Competitive response model
             rm = self._response_model(d)
             out.append(self._response_insight(d, rm, launch_price, ts, basis))
-            
+
             # SKU pressure index
             sp = self._sku_pressure(d)
             if sp:
@@ -1772,7 +1809,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                     f"{sp['volatile']} of {sp['qualifying']} SKUs with enough history repriced. Most volatile first (PI = 100 × repricing frequency × magnitude factor):\n" + "\n".join(lines),
                     f"Watch '{top['title'][:70]}' as leading indicator (PI {top['pi']}): repricing frequency precedes category-wide moves.",
                     "medium", sp['conf'], ts, basis))
-            
+
             # Language fingerprint
             lf = self._language_fingerprint(d)
             if lf:
@@ -1790,7 +1827,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                     f"Across {lf['n']} titles: technical {sh['technical']}%, emotional {sh['emotional']}%, minimalist {sh['minimalist']}% (titles ≤3 words). Title length avg {lf['mean_words']} words (median {lf['median_words']}, IQR {lf['p25']}-{lf['p75']}; {lf['long_pct']}% run 8+ words). Lexical diversity {lf['diversity']}. Inferred brand voice — {voice_line}.{tok_sentence}",
                     f"Least-occupied voice is {lf['gap_voice']} ({sh[lf['gap_voice']]}% of titles). Name line with {_VOICE_BLURB[lf['gap_voice']]} to own space they leave empty.{omit_rec}",
                     "medium", lf['conf'], ts, basis))
-            
+
             # Seasonality
             se = self._seasonality(d)
             if se:
@@ -1801,7 +1838,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 out.append(self._mk("seasonality_cycle", "Discount Cycle & Seasonality Detector",
                     f"Across {se['n_tr']} SKU-intervals over {se['span_days']} days, {se['total_cuts']} were price cuts ({se['overall'] * 100:.1f}%). Finding: {finding}.{self._seasonality_path_text(se)}",
                     rec, "medium", se['conf'], ts, basis))
-            
+
             # Portfolio map
             pmap = build_portfolio_map(self._portfolio_view(d)) if deep else None
             if pmap:
@@ -1815,10 +1852,10 @@ class PremiumDeterministicMarketIntelligenceEngine:
                     f"{n_pts} tracked competitors positioned on avg price (x) vs HHI concentration (y); watchlist medians {usd(pmap['x_mid'])} and HHI {pmap['y_mid']}. Quadrants — {counts}. Unoccupied: {empty}. Largest white space: avg price near {usd(ws['avg_price'])} with HHI near {ws['hhi']} ({ws['quadrant']}), {ws['min_distance']} normalized units from nearest competitor.",
                     f"Enter at ~{usd(ws['avg_price'])} with {focus}: no tracked competitor within {ws['min_distance']} normalized units.",
                     "high", wconf([(0.6, n_pts / 5.0), (0.4, cs)]), ts, basis))
-        
+
         # Server-side tier gate
         out = self._enforce_tier_gate(out)
-        
+
         # Chart bundle
         conf_map = {}
         for i in out: conf_map.setdefault(i['type'], []).append(i['confidence'])
@@ -1828,7 +1865,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
         out.append(self._mk("chart_bundle", "Market Visualizations",
             json.dumps(_jsonable(chart), allow_nan=False), "Render as interactive charts.",
             "low", overall_conf, ts, tag=False))
-        
+
         # Executive dashboard (always index 0)
         critical_high = sum(1 for i in out if i.get('severity') in ('critical', 'high'))
         if d['largest_gap_size'] > 0:
@@ -1844,12 +1881,12 @@ class PremiumDeterministicMarketIntelligenceEngine:
         out.insert(0, self._mk("dashboard_summary", "Executive Dashboard",
             f"{critical_high} Critical/High-Priority Findings | {opp_label} | Vulnerability Score: {score}/100",
             dash_rec, "critical" if score > 70 else "high" if score > 40 else "medium", overall_conf, ts, tag=False))
-        
+
         out = self._finalize(out)
         self.snapshot_entry = {"name": self.name, **self._snapshot(d)}
         self.logger.info(f"[ENGINE] Generated {len(out)} insights for tier: {self.tier}")
         return out
-    
+
     def _response_insight(self, d, rm, launch_price, ts, basis) -> Dict[str, Any]:
         probs = rm['probs']
         cost_floor = round(launch_price * (1 - BASE_MARGIN), 2)
@@ -1867,18 +1904,18 @@ class PremiumDeterministicMarketIntelligenceEngine:
         summary = f"If you launch at {usd(launch_price)}, three modeled reactions (propensity-normalized, weights from observed behavior):\n" + "\n".join(lines)
         rec = f"Plan for most likely reaction first: {scen[order[0]][1]} Then cover #2: {scen[order[1]][1]}"
         return self._mk("competitive_response", "Competitive Response Model", summary, rec, "medium", rm['conf'], ts, basis)
-    
+
     def _delta_insight(self, d, ts, basis, deep) -> Optional[Dict[str, Any]]:
         pdv = d['price_delta']
         prior = self.portfolio.get(self.comp_id) if self.comp_id else None
         diff = self.scan_diff
         has_diff = bool(diff.get('prev_count'))
         if not (pdv or prior or has_diff): return None
-        
+
         parts = []
         if has_diff: parts.append(f"{diff.get('new', 0)} new SKU(s) and {diff.get('removed_raw', 0)} removed SKU(s) against {diff['prev_count']} tracked last scan")
         if pdv: parts.append(f"avg price has {price_delta_phrase(pdv['pct_change'])} ({usd(pdv['prior_avg'])} → {usd(pdv['latest_avg'])})")
-        
+
         if deep or self.rank >= TIER_RANK['pro']:
             if prior and prior.get('gap_size') is not None and (prior.get('scan_at') or prior.get('avg')):
                 pg, ng = _num(prior.get('gap_size')), d['largest_gap_size']
@@ -1887,7 +1924,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 elif pg > 0 and ng > 0 and abs(ng - pg) >= 0.01: parts.append(f"largest price gap {'widened' if ng > pg else 'narrowed'} from {usd(pg)} to {usd(ng)}")
                 pv = _num(prior.get('vulnerability'))
                 if abs(d['vulnerability_score'] - pv) >= 1: parts.append(f"vulnerability moved from {pv:.0f} to {d['vulnerability_score']}/100")
-        
+
         others = [v for k, v in self.portfolio.items() if k != self.comp_id and v.get('drift_known')] if self.rank >= TIER_RANK['pro'] else []
         watch = ""
         if others:
@@ -1896,9 +1933,9 @@ class PremiumDeterministicMarketIntelligenceEngine:
             falling = sum(1 for x in drifts if x <= -PRICE_STABLE_THRESHOLD_PCT)
             mean_drift = round(sum(drifts) / len(drifts), 2)
             watch = f" Across your {len(others) + 1} watched competitors, other {len(others)} moved {mean_drift}% avg ({rising} rising, {falling} falling)."
-        
+
         if not parts and not watch: return None
-        
+
         move = abs(pdv['pct_change']) if pdv else 0.0
         sev = "high" if (move >= 5 or diff.get('removed_raw', 0) >= 5) else "medium"
         overlap = (pdv['overlap_n'] / max(pdv['latest_n'], 1)) if pdv else 0.3
@@ -1906,7 +1943,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
         summary = f"Since last scan of {d['competitor_name']}: " + "; ".join(parts) + "." + watch
         rec = "Review moves above before touching own pricing: act on gaps that opened, ignore noise below 0.5% avg drift."
         return self._mk("market_timing", "Watchlist Delta Since Last Scan", summary, rec, sev, conf, ts, basis)
-    
+
     def _build_chart_data(self, d, conf_by_type, overall_conf) -> Dict[str, Any]:
         prices = [r["price"] for r in self.rows]
         hist = []
@@ -1920,14 +1957,14 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 for pr in prices: counts[min(int((pr - lo) / step), buckets - 1)] += 1
                 hist = [{"range": f"${round(edges[i])}-${round(edges[i + 1])}", "count": counts[i]} for i in range(buckets)]
             else: hist = [{"range": f"${round(lo)}", "count": len(prices)}]
-        
+
         cat_stats = {}
         for r in self.rows:
             for kw, rx in self._CAT_RE.items():
                 if rx.search(r["norm"]): cat_stats.setdefault(kw, []).append(r["price"])
         cats = [{"name": k, "count": len(v), "avg_price": round(sum(v) / len(v), 2)}
                for k, v in sorted(cat_stats.items(), key=lambda x: -len(x[1]))[:5]]
-        
+
         chart = {
             "price_distribution": hist,
             "segments": {"budget": d['budget_pct'], "mid": d['mid_pct'], "premium": d['premium_pct']},
@@ -1947,13 +1984,13 @@ class PremiumDeterministicMarketIntelligenceEngine:
         if pmap and self.rank >= TIER_RANK['pro_plus']:
             chart["portfolio_map"] = {**pmap, "confidence": conf_by_type.get("portfolio_map", 0.0)}
         return chart
-    
+
     def _enforce_tier_gate(self, insights: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         kept = [i for i in insights if type_allowed(i.get('type', ''), self.tier)]
         dropped = len(insights) - len(kept)
         if dropped: self.logger.warning(f"[ENGINE] Tier gate removed {dropped} insight(s) for tier '{self.tier}'")
         return kept
-    
+
     def _consistency_guard(self, insights: List[Dict[str, Any]]) -> List[str]:
         issues = []
         d = self.get_data()
@@ -1984,7 +2021,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
             issues.append("competitive_response prices cut above hold although no SKU ever cut")
         for msg in issues: self.logger.warning(f"[ENGINE] WARN consistency guard: {msg}")
         return issues
-    
+
     def _finalize(self, insights: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         self._consistency_guard(insights)
         for i in insights:
@@ -2008,7 +2045,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
             print_warning(msg)
             insights = [i for i in insights if id(i) in kept_ids]
         return insights
-    
+
     def _generate_fallback_insights(self) -> List[Dict[str, Any]]:
         timestamp = datetime.now(timezone.utc).isoformat()
         return [{
@@ -2025,7 +2062,7 @@ class ScraperEngine:
     def __init__(self):
         self.scrapers = {'shopify': scrape_shopify, 'woocommerce': scrape_woocommerce, 'generic': scrape_generic}
         self.logger = logging.getLogger('ScraperEngine')
-    
+
     def scrape(self, url: str, platform: Optional[str] = None, max_retries: int = 3, max_products: int = 9999) -> Tuple[List[Dict[str, Any]], Optional[ScraperBlockedError]]:
         if not platform: platform = detect_platform(url)
         scraper_func = self.scrapers.get(platform, scrape_generic)
@@ -2056,7 +2093,7 @@ class ScraperEngine:
                 if attempt < max_retries - 1: time.sleep(2 ** attempt)
         self.logger.error(f"Failed to scrape {url} after {max_retries} attempts")
         return [], None
-    
+
     def clean_product_data(self, product: Dict[str, Any], competitor_id: str, timestamp: str) -> Dict[str, Any]:
         return {
             "competitor_id": competitor_id,
@@ -2083,13 +2120,13 @@ class RunStats:
     failed: int = 0
     emails_sent: int = 0
     start_time: float = field(default_factory=time.perf_counter)
-    
+
     def record(self, result: ScanResult):
         if result == ScanResult.SUCCESS: self.succeeded += 1
         elif result == ScanResult.BLOCKED: self.blocked += 1
         elif result == ScanResult.NO_PRODUCTS: self.no_products += 1
         else: self.failed += 1
-    
+
     def summary(self) -> str:
         elapsed = time.perf_counter() - self.start_time
         return (
@@ -2119,7 +2156,7 @@ class VeloraScraper:
         self.email_service: Optional[Any] = None
         self.logger = logging.getLogger('VeloraScraper')
         self._portfolio_cache: Dict[str, Dict[str, Dict[str, Any]]] = {}
-    
+
     def initialize(self) -> bool:
         print_banner()
         if not self.config.validate(): return False
@@ -2139,14 +2176,14 @@ class VeloraScraper:
         except Exception as e:
             print_error(f"Failed to connect to Supabase: {e}")
             return False
-    
+
     def _portfolio_for(self, user_id: Optional[str]) -> Dict[str, Dict[str, Any]]:
         if not user_id: return {}
         if user_id not in self._portfolio_cache:
             self._portfolio_cache[user_id] = self.db.load_portfolio_snapshots(user_id)
             self.logger.info(f"[ENGINE] Portfolio pre-load for user {user_id}: {len(self._portfolio_cache[user_id])} snapshots")
         return self._portfolio_cache[user_id]
-    
+
     def _send_stockout_alerts(self, competitor_id: str, competitor_name: str, disappeared_products) -> int:
         if not self.email_service or not self.db or not disappeared_products: return 0
         users = self.db.get_watching_users(competitor_id)
@@ -2172,7 +2209,7 @@ class VeloraScraper:
                 self.logger.warning(f"[EMAIL] Failed to send stockout alert to {user_email}: {e}")
         if sent: print_success(f"[EMAIL] Stockout alert sent to {sent} user(s) watching {competitor_name}")
         return sent
-    
+
     def _send_scan_digest(self, competitor_id: str, competitor_name: str, insights) -> int:
         if not self.email_service or not self.db or not insights: return 0
         digest_insights = [{k: i.get(k) for k in EMAIL_INSIGHT_KEYS} for i in insights if i.get("type") not in SKIP_TYPES]
@@ -2194,7 +2231,7 @@ class VeloraScraper:
                 self.logger.warning(f"[EMAIL] Failed to send digest to {user_email}: {e}")
         if sent: print_success(f"[EMAIL] Scan digest sent to {sent} user(s) watching {competitor_name}")
         return sent
-    
+
     def display_intelligence_brief(self, brief, insights):
         print_header("PREMIUM MARKET INTELLIGENCE BRIEFING")
         print(f"{Colors.OKCYAN}{'-'*80}{Colors.ENDC}")
@@ -2227,14 +2264,14 @@ class VeloraScraper:
             print(f"\n{Colors.OKBLUE}Situation Summary:{Colors.ENDC}\n  {insight.get('summary')}")
             print(f"\n{Colors.OKGREEN}Strategic Counter-Move:{Colors.ENDC}\n  {insight.get('ai_recommendation')}")
         print(f"\n{Colors.OKGREEN}{'='*80}{Colors.ENDC}\n")
-    
+
     def scan_competitor(self, competitor, url: str, stats: Optional[RunStats] = None) -> ScanResult:
         competitor_name = competitor.get('name', 'Unknown')
         competitor_id = competitor.get('id')
         tier = normalize_tier(competitor.get('_tier', 'free'))
         limits = competitor.get('_limits', TIER_LIMITS[tier])
         print(f"\n{'='*80}\n[TARGET] Target Acquired: {competitor_name}\n[URL] {url}\n[TIER] {tier.upper()} (max {limits['max_products']} products)\n{'='*80}\n")
-        
+
         try:
             previous_products = self.db.get_previous_products(competitor_id)
             products, blocked_error = self.scraper.scrape(url, max_products=limits['max_products'])
@@ -2245,15 +2282,17 @@ class VeloraScraper:
                 return ScanResult.BLOCKED
             if not products:
                 print_warning(f"No products found for {competitor_name}")
+                # Stamp the attempt so a failing site isn't retried every cron tick.
+                self.db.update_competitor_scan_time(competitor_id)
                 return ScanResult.NO_PRODUCTS
-            
+
             timestamp = datetime.now(timezone.utc).isoformat()
             cleaned_products = [self.scraper.clean_product_data(p, competitor_id, timestamp) for p in products]
             prior_history, _truncated = self.db.load_price_history(competitor_id, tier)
             prior_index = HistoryIndex(prior_history)
             disappeared_products, contraction = [], None
             scan_diff = {}
-            
+
             if previous_products:
                 current_urls = {normalize_product_url(p.get('product_url')) for p in cleaned_products}
                 current_urls.discard("")
@@ -2277,15 +2316,16 @@ class VeloraScraper:
                         self.logger.warning(f"[STOCKOUT-GUARD] {len(raw_disappeared)}/{len(previous_products)} ({ratio:.0%}) vanished — collection retirement")
                     else:
                         self.logger.warning(f"[STOCKOUT-GUARD] {len(raw_disappeared)}/{len(previous_products)} ({ratio:.0%}) — likely URL/schema drift")
-            
+
             if self.db.upsert_products(cleaned_products) == 0:
                 print_error(f"Failed to save products for {competitor_name}")
+                self.db.update_competitor_scan_time(competitor_id)
                 return ScanResult.FAILED
-            
+
             has_history = bool(prior_history) or self.db.has_previous_price_history(competitor_id)
             self.db.save_price_history(cleaned_products, competitor_id, recorded_at=timestamp)
             history_rows = prior_history + DatabaseManager.build_history_rows(cleaned_products, competitor_id, timestamp)
-            
+
             if has_history:
                 try:
                     self.supabase.table("ai_insights").delete().eq("competitor_id", competitor_id).eq("type", "trend").execute()
@@ -2305,7 +2345,7 @@ class VeloraScraper:
                 except Exception as e:
                     self.logger.error(f"Trend analysis failed: {e}")
             else: print_info("[SKIP] First scan — skipping trend analysis")
-            
+
             user_id = competitor.get('user_id')
             portfolio = self._portfolio_for(user_id)
             intel_engine = PremiumDeterministicMarketIntelligenceEngine(
@@ -2324,7 +2364,7 @@ class VeloraScraper:
                             **intel_engine.snapshot_entry, "scan_at": datetime.now(timezone.utc).isoformat()
                         }
             self.db.update_competitor_scan_time(competitor_id)
-            
+
             emails_this_scan = 0
             try:
                 if disappeared_products: emails_this_scan += self._send_stockout_alerts(competitor_id, competitor_name, disappeared_products)
@@ -2332,15 +2372,17 @@ class VeloraScraper:
             except Exception as email_err:
                 self.logger.warning(f"[EMAIL] Auto-alert step errored: {email_err}")
             if stats is not None: stats.emails_sent += emails_this_scan
-            
+
             print_success(f"[DONE] Mission Complete: {competitor_name}")
             print(f"   — Products Mapped: {len(cleaned_products)}\n   — Insights Generated: {len(insights)}\n   — Emails Sent: {emails_this_scan}")
             return ScanResult.SUCCESS
         except Exception as e:
             print_error(f"Failed to scan {competitor_name}: {e}")
             self.logger.exception(f"Unhandled exception scanning {competitor_name} ({url})")
+            # Stamp failed attempts too (update_competitor_scan_time never raises).
+            self.db.update_competitor_scan_time(competitor_id)
             return ScanResult.FAILED
-    
+
     def run_dynamic_mode(self, force_all: bool = False) -> RunStats:
         stats = RunStats()
         print_info("Running in TIER-AWARE DYNAMIC MODE")
@@ -2365,7 +2407,7 @@ class VeloraScraper:
             if i < len(pending): time.sleep(5)
         print(stats.summary())
         return stats
-    
+
     def run(self, url: Optional[str] = None, continuous: bool = False, force_all: bool = False):
         if not self.initialize(): sys.exit(1)
         if continuous:
@@ -2434,7 +2476,7 @@ def run_selftest() -> int:
     def check(name, cond, detail=""):
         results.append((name, bool(cond), detail))
         print(f"[{'PASS' if cond else 'FAIL'}] {name}" + (f" — {detail}" if detail and not cond else ""))
-    
+
     logging.getLogger().setLevel(logging.WARNING)
     charm = _st_products("charm")
     premium = _st_products("premium")
@@ -2455,7 +2497,7 @@ def run_selftest() -> int:
     gone = [{"title": "Retired Cashmere Wrap", "product_url": "https://example-store.test/products/old1",
             "current_price": 120.0}, {"title": "Retired Cashmere Cap",
             "product_url": "https://example-store.test/products/old2", "current_price": 45.0}]
-    
+
     outputs = {}
     for tier in ("free", "pro", "pro_plus", "enterprise"):
         comp = {"id": _ST_COMP_ID, "name": "Synthetic Store", "_tier": tier, "_limits": TIER_LIMITS[tier]}
@@ -2468,14 +2510,14 @@ def run_selftest() -> int:
             scan_diff={"prev_count": 12, "new": 0, "removed_raw": 8}
         )
         outputs[tier] = eng.generate_all_insights()
-    
+
     prem_comp = {"id": _ST_COMP_ID, "name": "Atelier Test", "_tier": "pro_plus", "_limits": TIER_LIMITS["pro_plus"]}
     prem_out = PremiumDeterministicMarketIntelligenceEngine(
         prem_comp, premium, db=None, history_rows=hist_prem, portfolio=portfolio
     ).generate_all_insights()
-    
+
     all_rows = [r for rows in outputs.values() for r in rows] + prem_out
-    
+
     # (a) chart bundle keys
     def decode_bundle(rows):
         b = next((r for r in rows if r["type"] == "chart_bundle"), None)
@@ -2483,7 +2525,7 @@ def run_selftest() -> int:
         def _bad(_c): raise ValueError("non-finite number")
         try: return json.loads(b["summary"], parse_constant=_bad)
         except Exception: return None
-    
+
     a_ok, a_detail = True, ""
     for label, rows in list(outputs.items()) + [("premium-style", prem_out)]:
         bundle = decode_bundle(rows)
@@ -2508,18 +2550,18 @@ def run_selftest() -> int:
             a_ok, a_detail = False, f"{label}: frozen key missing"
             break
     check("(a) chart_bundle decodes with all frozen keys", a_ok, a_detail)
-    
+
     # (b) vocabulary
     bad_types = sorted({r["type"] for r in all_rows} - ALLOWED_TYPES)
     check("(b) every emitted type in allowed vocabulary", not bad_types, str(bad_types))
-    
+
     # (c) free-tier gate
     free_types = {r["type"] for r in outputs["free"]}
     leaked = sorted(free_types & PAID_ONLY_TYPES)
     check("(c) FREE tier has zero pro-only types", not leaked, str(leaked))
     check("(c2) FREE receives teaser, paid tiers don't",
           TEASER_TYPE in free_types and all(TEASER_TYPE not in {r['type'] for r in outputs[t]} for t in ("pro", "pro_plus", "enterprise")))
-    
+
     inj_eng = PremiumDeterministicMarketIntelligenceEngine(
         {"id": _ST_COMP_ID, "name": "X", "_tier": "free"}, charm, history_rows=[]
     )
@@ -2529,7 +2571,7 @@ def run_selftest() -> int:
           "portfolio_map" not in {r["type"] for r in outputs["pro"]} and
           "portfolio_map" in {r["type"] for r in outputs["pro_plus"]} and
           "portfolio_map" in {r["type"] for r in outputs["enterprise"]})
-    
+
     pro_types = {r["type"] for r in outputs["pro"]}
     check("(c5) pro tier carries all six pro-only types and new pro insights",
           {"out_of_stock_signal", "vulnerability_analysis", "financial_blueprint", "quick_wins",
@@ -2538,7 +2580,7 @@ def run_selftest() -> int:
           str(sorted(pro_types)))
     check("(c6) unknown tier falls back to free gating",
           all(not type_allowed(t, "platinum-hacker") for t in PAID_ONLY_TYPES))
-    
+
     # (c7) delta watch sentence tier-gated
     def _delta_row(rows):
         return next((r for r in rows if r["type"] == "market_timing" and "Watchlist Delta" in r["title"]), None)
@@ -2550,7 +2592,7 @@ def run_selftest() -> int:
         if row is None or "watched competitors" not in row["summary"]: paid_missing.append(t)
     check("(c7) delta watch sentence tier-gated", free_clean and not paid_missing,
           f"free_clean={free_clean} paid_missing={paid_missing}")
-    
+
     # (d) vulnerability rubric
     cases = [(10000, 5, 0, 99, 100, 0, 99), (0, 0, 50, 0, 0, 500, 0), (2600, 0.5, 2, 5, 35, 20, 3), (1500, 0.15, 10, 0, 0, 100, 0)]
     d_ok, d_detail = True, ""
@@ -2563,7 +2605,7 @@ def run_selftest() -> int:
             break
     maxed = compute_vulnerability(10000, 5, 0, 99, 100, 0, 99)
     check("(d) vulnerability rubric within [0,100], weights sum 100", d_ok and maxed["score"] == 100, d_detail)
-    
+
     # (e) unsafe strings
     e_bad = []
     for r in all_rows:
@@ -2571,11 +2613,11 @@ def run_selftest() -> int:
         for fld in ("title", "summary", "ai_recommendation"):
             if _ST_BAD_RE.search(str(r.get(fld, ""))): e_bad.append(f"{r['type']}.{fld}")
     check("(e) no unbound placeholder/None/nan/Infinity", not e_bad, str(e_bad))
-    
+
     # (f) competitor_id
     f_bad = [r["type"] for r in all_rows if not r.get("competitor_id") or r["competitor_id"] != _ST_COMP_ID]
     check("(f) every row carries real competitor_id", not f_bad, str(f_bad))
-    
+
     # extras
     check("dashboard_summary at index 0 for every tier",
           all(rows[0]["type"] == "dashboard_summary" for rows in outputs.values()))
@@ -2583,24 +2625,24 @@ def run_selftest() -> int:
     check("every insight has confidence in [0,1]", not conf_bad, str(conf_bad))
     sev_bad = [r["type"] for r in all_rows if r.get("severity") not in ("low", "medium", "high", "critical")]
     check("severity vocabulary valid", not sev_bad, str(sev_bad))
-    
+
     pa_charm = next(r for r in outputs["pro"] if r["type"] == "price_architecture")["ai_recommendation"]
     pa_prem = next(r for r in prem_out if r["type"] == "price_architecture")["ai_recommendation"]
     check("charm-pricing: high psych% → MATCH", "Match their charm endings" in pa_charm and "Do NOT" not in pa_charm, pa_charm[:80])
     check("charm-pricing: ~0 psych% → AVOID", "Do NOT use charm endings" in pa_prem and "Mirror" not in pa_prem, pa_prem[:80])
-    
+
     prem_bundle = decode_bundle(prem_out) or {}
     interp = prem_bundle.get("signals_interpretation") or {}
     check("zero-signals brand gets strategic interpretation",
           interp.get("state") == "silent" and "brand equity" in interp.get("detail", ""), str(interp)[:80])
-    
+
     fb = next(r for r in outputs["pro_plus"] if r["type"] == "financial_blueprint")["ai_recommendation"]
     check("margin matrix renders 3 margins in pro_plus, base case only in pro",
           fb.count("Margin ") == 3 and "Margin " not in next(r for r in outputs["pro"] if r["type"] == "financial_blueprint")["ai_recommendation"])
-    
+
     vuln_txt = next(r for r in outputs["pro"] if r["type"] == "vulnerability_analysis")["summary"]
     check("vulnerability insight shows per-factor breakdown", vuln_txt.count("pts (sub-score") == 7)
-    
+
     # smart stockout guard
     prev = [{"product_url": f"https://s.test/p{i}", "title": f"Old {i}", "current_price": 50.0 + i} for i in range(10)]
     stable_hist = HistoryIndex([{"product_url": p["product_url"], "product_title": p["title"],
@@ -2616,7 +2658,7 @@ def run_selftest() -> int:
     check("stockout guard: no history → drift", blind["mode"] == "drift", str(blind["mode"]))
     small = classify_disappearance(prev[:2], prev, {normalize_product_url(p["product_url"]) for p in prev[2:]}, stable_hist)
     check("stockout guard: small disappearance → stockout", small["mode"] == "stockout")
-    
+
     pm = build_portfolio_map([{"name": "A", "avg": 30.0, "hhi": 3000.0}, {"name": "B", "avg": 90.0, "hhi": 1000.0},
                              {"name": "C", "avg": 35.0, "hhi": 2800.0}])
     check("portfolio map builds quadrants and white-space point",
@@ -2625,7 +2667,7 @@ def run_selftest() -> int:
           build_portfolio_map([{"name": "A", "avg": 30.0, "hhi": 3000.0}]) is None)
     check("scrub() neutralizes unsafe tokens",
           "n/a" in scrub("price None and {oops}") and "None" not in scrub("price None"))
-    
+
     failed = [n for n, ok, _ in results if not ok]
     print(f"\nSELFTEST RESULT: {len(results) - len(failed)}/{len(results)} checks passed")
     if failed:
@@ -2647,9 +2689,9 @@ def main():
     parser.add_argument('--force-all', '-f', action='store_true', help='Force scan all competitors')
     parser.add_argument('--selftest', action='store_true', help='Run offline self-test and exit')
     args = parser.parse_args()
-    
+
     if args.selftest: sys.exit(run_selftest())
-    
+
     scraper = VeloraScraper()
     scraper.run(url=args.url, continuous=args.continuous, force_all=args.force_all)
 
