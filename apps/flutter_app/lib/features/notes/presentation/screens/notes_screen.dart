@@ -782,7 +782,6 @@ class _PremiumSearchBarState extends State<_PremiumSearchBar> {
               ),
               decoration: InputDecoration(
                 border: InputBorder.none,
-                hintText: 'Search notes...',
                 hintStyle: TextStyle(
                   color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
                   fontSize: 14,
@@ -1568,3 +1567,5 @@ class _EmptyNotesList extends StatelessWidget {
     );
   }
 }
+
+
