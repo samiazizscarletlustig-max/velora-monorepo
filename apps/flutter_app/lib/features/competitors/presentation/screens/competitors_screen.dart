@@ -765,7 +765,6 @@ class _PremiumSearchBar extends StatelessWidget {
             ),
             decoration: InputDecoration(
               border: InputBorder.none,
-              hintText: 'Search competitors...',
               hintStyle: TextStyle(
                 color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
                 fontSize: 15,
@@ -2205,4 +2204,6 @@ class _PremiumTextField extends StatelessWidget {
     );
   }
 }
+
+
 

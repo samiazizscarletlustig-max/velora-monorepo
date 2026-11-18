@@ -399,7 +399,6 @@ class _PremiumSearchBarState extends State<_PremiumSearchBar> {
                 ),
                 decoration: InputDecoration(
                   border: InputBorder.none,
-                  hintText: 'Search insights...',
                   hintStyle: TextStyle(
                     color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
                     fontSize: 15,
@@ -1791,3 +1790,4 @@ class _ErrorState extends StatelessWidget {
     );
   }
 }
+
