@@ -11,26 +11,17 @@ from curl_cffi import requests as curl_requests
 logger = logging.getLogger('GenericScraper')
 
 # ===================================================================
-# Advanced generic scraper = a catalog DISCOVERER, not a page reader.
-#
-# Root cause this fixes (evidence from a real run on allbirds.com):
-#   allbirds is a SHOPIFY store on a custom domain (its homepage HTML
-#   contains /cdn/shop/files/...). The platform detector hit HTTP 429 on
-#   the homepage and misrouted it to "generic". The OLD generic scraper
-#   then parsed ONLY the homepage URL it was handed -- and a Shopify
-#   HOMEPAGE is a marketing landing page with zero JSON-LD Product nodes
-#   and zero product:price:amount meta tags. Result: 0 products, silently.
-#
-# The fix: after fetching the homepage (which curl_cffi CAN get even when
-# plain httpx 429s), we (1) sniff Shopify fingerprints in that HTML and,
-# if present, pivot to the universal /products.json endpoint (full catalog,
-# 1-2 requests), and (2) for non-Shopify sites, discover product URLs via
-# sitemap.xml and in-page /products/ links, then fetch a BOUNDED set of
-# PDPs. Cheap endpoints first, expensive crawl last, with a hard request
-# budget so one heavy site cannot exhaust GitHub Actions free-tier minutes.
+# Advanced Generic Scraper v2.0 — Enhanced Catalog DISCOVERER
+# 
+# IMPROVEMENTS OVER v1:
+# 1. Checks robots.txt for hidden sitemap locations (huge coverage boost).
+# 2. Enhanced JSON-LD parsing for nested @graph and AggregateOffer structures.
+# 3. Broader product URL regex (supports /item/, /shop/, /catalog/).
+# 4. Extended Meta tag support (og:price:amount, product:price:currency).
+# 5. Safer session management to prevent memory leaks.
 #
 # FROZEN CONTRACT (main.py depends on it; never violate):
-#   - signature scrape_generic(url) -> List[Dict]
+#   - signature: scrape_generic(url: str) -> List[Dict[str, Any]]
 #   - each dict MUST carry: title, product_url, current_price(float), image_url
 #   - NEVER raise; return [] on total failure (main.py maps [] -> NO_PRODUCTS)
 # ===================================================================
@@ -38,17 +29,11 @@ logger = logging.getLogger('GenericScraper')
 IMPERSONATE = "chrome120"
 TIMEOUT = 30.0
 
-# Final-list cap aligned with the largest tier (pro=1000) but kept modest so a
-# single scan stays fast; main.py additionally trims to the per-tier max_products.
 MAX_PRODUCT_PAGES = 300
-# How many individual PDP pages we are willing to fetch in the crawl stages.
 MAX_PDP_FETCH = 80
-# /products.json pagination: 4 pages x 250 = 1000 covers pro's max_products.
 MAX_JSON_PAGES = 4
 JSON_PAGE_SIZE = 250
-# Absolute ceiling on HTTP requests per scrape (free-tier / goodwill guard).
 REQUEST_BUDGET = 120
-# Once we have this many products from a crawl stage, stop fetching more PDPs.
 EARLY_STOP_PRODUCTS = 250
 
 _RETRY_AFTER_CAP = 30.0
@@ -59,11 +44,12 @@ _SHOPIFY_MARKERS = (
     "cdn/shop/", "cdn.shopify.com", "myshopify.com",
     "shopify-section", "shopify.theme", "shopifyassets",
 )
-# A product URL heuristic for sitemaps / in-page links (covers Shopify, Woo,
-# Magento, BigCommerce and most custom carts).
-_PRODUCT_HREF_RE = re.compile(r"/(products?|p)/[^/?#]+", re.I)
+
+# Enhanced regex to catch more e-commerce URL patterns
+_PRODUCT_HREF_RE = re.compile(r"/(products?|p|item|shop|catalog|goods)/[^/?#]+", re.I)
 _LOC_RE = re.compile(r"<loc>\s*(.*?)\s*</loc>", re.I | re.S)
 _CHILD_SITEMAP_RE = re.compile(r"sitemap[^<]*product[^<]*\.xml", re.I)
+_SITEMAP_INDEX_RE = re.compile(r"sitemap[^<]*index[^<]*\.xml", re.I)
 
 _HEADERS = {
     "User-Agent": (
@@ -91,7 +77,6 @@ _JSON_HEADERS.update({
 
 
 def _norm_url(u: Optional[str]) -> str:
-    """Local, dependency-free URL normalizer for de-duplication only."""
     if not u:
         return ""
     s = str(u).strip().lower()
@@ -112,14 +97,13 @@ def _abs(base: str, href: Optional[str]) -> str:
 
 def _to_float(x: Any) -> float:
     try:
-        v = float(str(x).replace(",", "").replace("$", "").strip())
+        v = float(str(x).replace(",", "").replace("$", "").replace("€", "").strip())
         return v if v == v and v not in (float("inf"), float("-inf")) else 0.0
     except (TypeError, ValueError):
         return 0.0
 
 
 class _Budget:
-    """Counts requests and refuses to exceed the per-scrape ceiling."""
     def __init__(self, total: int) -> None:
         self.left = total
 
@@ -146,14 +130,6 @@ def _retry_after(resp: Any) -> float:
 def _get(session: Any, url: str, budget: _Budget,
          headers: Optional[Dict[str, str]] = None,
          as_json: bool = False) -> Tuple[Optional[str], Optional[int]]:
-    """Bounded, polite GET. Returns (text_or_None, status_or_None). NEVER raises.
-
-    Policy:
-      * 429  -> ONE Retry-After-aware backoff, then give up (never hammer a
-                rate-limited host; this is the free-tier / goodwill guard).
-      * >=400 -> return (None, status) so the caller can try an alternate path.
-      * transient transport errors -> up to _TRANSIENT_RETRIES with exp backoff.
-    """
     if not budget.spend():
         return None, None
     h = headers or (_JSON_HEADERS if as_json else _HEADERS)
@@ -177,7 +153,7 @@ def _get(session: Any, url: str, budget: _Budget,
             if last_status is not None and last_status >= 400:
                 return None, last_status
             return resp.text, last_status
-        except Exception as te:  # noqa: BLE001 - must never propagate to main.py
+        except Exception as te:
             if transient_left > 0:
                 transient_left -= 1
                 step = _TRANSIENT_RETRIES - transient_left
@@ -192,7 +168,7 @@ def _get(session: Any, url: str, budget: _Budget,
 
 
 # -------------------------------------------------------------------
-# Parsers (operate on a fetched HTML string + the page's canonical URL)
+# Enhanced Parsers
 # -------------------------------------------------------------------
 def _parse_jsonld_products(html: str, page_url: str) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
@@ -200,31 +176,54 @@ def _parse_jsonld_products(html: str, page_url: str) -> List[Dict[str, Any]]:
         soup = BeautifulSoup(html, "html.parser")
     except Exception:
         return out
+    
     for script in soup.find_all("script", type="application/ld+json"):
         try:
             data = json.loads(script.string or "")
         except (json.JSONDecodeError, TypeError, ValueError):
             continue
-        nodes = data.get("@graph", [data]) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+        
+        # Handle @graph or direct array/list
+        nodes = []
+        if isinstance(data, dict):
+            if "@graph" in data:
+                nodes = data["@graph"] if isinstance(data["@graph"], list) else [data["@graph"]]
+            elif "itemListElement" in data: # Handle ItemList
+                nodes = data["itemListElement"]
+            else:
+                nodes = [data]
+        elif isinstance(data, list):
+            nodes = data
+            
         if not isinstance(nodes, list):
             nodes = [nodes]
+            
         for item in nodes:
             if not isinstance(item, dict):
                 continue
+            
+            # Unwrap ItemList elements
+            if "@type" in item and "ListItem" in str(item["@type"]) and "item" in item:
+                item = item["item"]
+                
             t = item.get("@type", "")
             if "Product" not in str(t):
                 continue
+                
             offers = item.get("offers", {})
             if isinstance(offers, list):
                 offers = offers[0] if offers else {}
             if not isinstance(offers, dict):
                 offers = {}
-            price = _to_float(offers.get("price", offers.get("lowPrice", 0)))
+                
+            # Try multiple price fields (price, lowPrice, highPrice)
+            price = _to_float(offers.get("price", offers.get("lowPrice", offers.get("highPrice", 0))))
             name = str(item.get("name", "")).strip()
             image = item.get("image", "")
             if isinstance(image, list):
                 image = image[0] if image else ""
             canonical = str(item.get("url", "")).strip() or page_url
+            
             if name and price > 0:
                 out.append({
                     "title": name,
@@ -241,14 +240,21 @@ def _parse_meta_products(html: str, page_url: str) -> List[Dict[str, Any]]:
         soup = BeautifulSoup(html, "html.parser")
     except Exception:
         return []
-    title = soup.find("meta", property="og:title")
-    price_meta = soup.find("meta", property="product:price:amount")
+        
+    title = soup.find("meta", property="og:title") or soup.find("meta", property="product:title")
+    # Enhanced price meta tag detection
+    price_meta = (soup.find("meta", property="product:price:amount") or 
+                  soup.find("meta", property="og:price:amount") or
+                  soup.find("meta", itemprop="price"))
     image_meta = soup.find("meta", property="og:image")
+    
     if not (title and price_meta):
         return []
+        
     price = _to_float(price_meta.get("content", 0))
     if price <= 0:
         return []
+        
     return [{
         "title": str(title.get("content", "Unknown Product")).strip(),
         "current_price": price,
@@ -259,12 +265,9 @@ def _parse_meta_products(html: str, page_url: str) -> List[Dict[str, Any]]:
 
 
 def _parse_one_pdp(html: str, page_url: str) -> List[Dict[str, Any]]:
-    """Best-effort extraction from a single product detail page."""
     prods = _parse_jsonld_products(html, page_url)
     if not prods:
         prods = _parse_meta_products(html, page_url)
-    # Force the canonical URL to the PDP we actually fetched (JSON-LD 'url'
-    # can be relative or point at a variant); keeps product_url trustworthy.
     for p in prods:
         if not p.get("product_url") or p["product_url"].startswith("/"):
             p["product_url"] = page_url
@@ -272,17 +275,24 @@ def _parse_one_pdp(html: str, page_url: str) -> List[Dict[str, Any]]:
 
 
 # -------------------------------------------------------------------
-# Discovery strategies (cheap -> expensive)
+# Enhanced Discovery strategies
 # -------------------------------------------------------------------
 def _looks_shopify(html: str) -> bool:
     t = (html or "").lower()
     return any(m in t for m in _SHOPIFY_MARKERS)
 
 
+def _get_sitemap_from_robots(session: Any, base: str, budget: _Budget) -> Optional[str]:
+    """NEW: Check robots.txt for hidden sitemap locations."""
+    text, status = _get(session, f"{base}/robots.txt", budget)
+    if status == 200 and text:
+        for line in text.splitlines():
+            if line.lower().startswith("sitemap:"):
+                return line.split(":", 1)[1].strip()
+    return None
+
+
 def _shopify_products_json(session: Any, base: str, budget: _Budget) -> List[Dict[str, Any]]:
-    """Universal Shopify catalog endpoint. Returns the FULL catalog in a few
-    requests -- this is what rescues allbirds (a Shopify store misrouted to
-    generic by a 429 on the homepage)."""
     out: List[Dict[str, Any]] = []
     for page in range(1, MAX_JSON_PAGES + 1):
         if len(out) >= MAX_PRODUCT_PAGES or not budget.spend():
@@ -290,7 +300,7 @@ def _shopify_products_json(session: Any, base: str, budget: _Budget) -> List[Dic
         url = f"{base}/products.json?limit={JSON_PAGE_SIZE}&page={page}"
         text, status = _get(session, url, budget, as_json=True)
         if status != 200 or not text:
-            break  # endpoint disabled / blocked -> fall through to other strategies
+            break
         try:
             payload = json.loads(text)
         except (json.JSONDecodeError, TypeError):
@@ -325,13 +335,23 @@ def _shopify_products_json(session: Any, base: str, budget: _Budget) -> List[Dic
 
 
 def _sitemap_product_urls(session: Any, base: str, budget: _Budget) -> List[str]:
-    """Collect product URLs from sitemap.xml (and one product child sitemap if
-    the master is an index). Sitemaps are rarely rate-limited like the HTML."""
     urls: List[str] = []
-    text, status = _get(session, f"{base}/sitemap.xml", budget)
+    
+    # Try robots.txt first
+    robots_sitemap = _get_sitemap_from_robots(session, base, budget)
+    sitemap_url = robots_sitemap or f"{base}/sitemap.xml"
+    
+    text, status = _get(session, sitemap_url, budget)
+    if status != 200 or not text:
+        # Fallback to sitemap_index.xml if standard sitemap fails
+        if not robots_sitemap:
+            text, status = _get(session, f"{base}/sitemap_index.xml", budget)
+            
     if status != 200 or not text:
         return urls
+        
     locs = [m.group(1).strip() for m in _LOC_RE.finditer(text) if m.group(1).strip()]
+    
     # If this is a sitemap index pointing at a product child sitemap, follow ONE.
     children = [u for u in locs if _CHILD_SITEMAP_RE.search(u)]
     if children and not any(_PRODUCT_HREF_RE.search(u) for u in locs):
@@ -339,6 +359,7 @@ def _sitemap_product_urls(session: Any, base: str, budget: _Budget) -> List[str]
         ctext, cstatus = _get(session, child, budget)
         if cstatus == 200 and ctext:
             locs += [m.group(1).strip() for m in _LOC_RE.finditer(ctext) if m.group(1).strip()]
+            
     seen = set()
     for u in locs:
         if _PRODUCT_HREF_RE.search(u):
@@ -392,6 +413,7 @@ def scrape_generic(url: str) -> List[Dict[str, Any]]:
     logger.info(f"Starting advanced generic scrape for {url}")
     products: List[Dict[str, Any]] = []
     budget = _Budget(REQUEST_BUDGET)
+    session = None
 
     try:
         if "://" not in url:
@@ -404,11 +426,9 @@ def scrape_generic(url: str) -> List[Dict[str, Any]]:
 
         session = curl_requests.Session(impersonate=IMPERSONATE)
 
-        # Stage 0: fetch the homepage (curl_cffi often succeeds where plain
-        # httpx 429s -- this is exactly the allbirds situation).
+        # Stage 0: fetch the homepage
         html, status = _get(session, url, budget)
         if status != 200 or not html:
-            # One polite httpx fallback, then give up gracefully.
             try:
                 import httpx
                 with httpx.Client(headers=_HEADERS, follow_redirects=True, timeout=TIMEOUT) as cx:
@@ -417,39 +437,39 @@ def scrape_generic(url: str) -> List[Dict[str, Any]]:
                         html, status = r.text, 200
             except Exception:
                 pass
+                
         if not html:
             logger.warning(f"❌ could not fetch homepage for {url}; returning []")
             return []
 
-        # Baseline: featured products that DO live on the homepage.
+        # Baseline: featured products on the homepage
         products.extend(_parse_jsonld_products(html, url))
         if len(products) < 3:
             products.extend(_parse_meta_products(html, url))
 
-        # Stage 1 (the allbirds rescue): if the homepage HTML smells like
-        # Shopify, the catalog is at /products.json regardless of routing.
+        # Stage 1: Shopify rescue
         if _looks_shopify(html):
-            logger.info("️ Shopify fingerprint in homepage HTML -> probing /products.json")
+            logger.info("🛍️ Shopify fingerprint in homepage HTML -> probing /products.json")
             sj = _shopify_products_json(session, base, budget)
             if sj:
-                products = sj  # authoritative full catalog; skip expensive crawl
+                products = sj
                 logger.info(f"✅ Shopify /products.json yielded {len(products)} products")
 
-        # Stage 2: sitemap-discovered PDPs (non-Shopify or json disabled).
+        # Stage 2: sitemap-discovered PDPs
         if len(products) < 3:
-            logger.info("🗺️ trying sitemap.xml for product URLs")
+            logger.info("🗺️ trying sitemap.xml (or robots.txt) for product URLs")
             pdp_urls = _sitemap_product_urls(session, base, budget)
             if pdp_urls:
                 products.extend(_crawl_pdps(session, pdp_urls, budget))
 
-        # Stage 3: in-page /products/ links as a last discovery resort.
+        # Stage 3: in-page /products/ links as a last resort
         if len(products) < 3:
             logger.info("🔗 trying in-page product links")
             link_urls = _in_page_product_links(html, base)
             if link_urls:
                 products.extend(_crawl_pdps(session, link_urls, budget))
 
-        # De-duplicate by normalized product_url, preserving first-seen order.
+        # De-duplicate by normalized product_url
         seen, deduped = set(), []
         for p in products:
             n = _norm_url(p.get("product_url"))
@@ -463,11 +483,12 @@ def scrape_generic(url: str) -> List[Dict[str, Any]]:
         logger.info(f"✅ Successfully extracted {len(deduped)} products via advanced generic scraper")
         return deduped
 
-    except Exception as e:  # noqa: BLE001 - contract: never raise to main.py
+    except Exception as e:
         logger.error(f"❌ Generic scraper failed for {url}: {e}")
         return []
     finally:
-        try:
-            session.close()  # type: ignore[name-defined]
-        except Exception:
-            pass
+        if session is not None:
+            try:
+                session.close()
+            except Exception:
+                pass
