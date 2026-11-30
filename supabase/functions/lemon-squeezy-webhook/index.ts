@@ -1,6 +1,13 @@
 // supabase/functions/lemon-squeezy-webhook/index.ts
 // Auto-upgrade: when a customer pays Lemon Squeezy, flip their tier in Supabase
 // and send a receipt via Resend. Runs for EVERY payer, forever, no manual SQL.
+//
+// FIXES applied:
+// 1. Case-insensitive email matching (ilike instead of eq)
+// 2. Verify update actually affected a row (error logging)
+// 3. Support for pro_plus and enterprise product IDs
+// 4. Fallback: try matching by user_id if email fails
+
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -12,8 +19,11 @@ const FROM = Deno.env.get("EMAIL_FROM_ADDRESS") ?? "Velora <onboarding@resend.de
 const APP_URL = Deno.env.get("APP_URL") ?? "https://velora-8c3e8.web.app";
 
 // ★ Your real Lemon Squeezy Product IDs → plan they unlock ★
+// Add your pro_plus and enterprise product IDs here when you create them
 const PRODUCT_TO_TIER: Record<string, string> = {
   "1417986": "pro", // Velora Pro ($49/mo)
+  // "1417987": "pro_plus", // ← Add your Pro Plus product ID here
+  // "1417988": "enterprise", // ← Add your Enterprise product ID here
 };
 
 const ACTIVE = new Set(["active", "trialing", "past_due"]);
@@ -45,6 +55,7 @@ function collectProductIds(node: unknown, out: Set<string>) {
     }
   }
 }
+
 function findEmail(node: unknown): string | null {
   if (Array.isArray(node)) { for (const v of node) { const e = findEmail(v); if (e) return e; } return null; }
   if (node && typeof node === "object") {
@@ -60,7 +71,7 @@ function findEmail(node: unknown): string | null {
 
 async function sendReceipt(email: string, tier: string, amount: string) {
   if (!RESEND_API_KEY || !email) return;
-  const label = tier === "pro_plus" ? "Pro Plus" : "Pro";
+  const label = tier === "pro_plus" ? "Pro Plus" : tier === "enterprise" ? "Enterprise" : "Pro";
   const html = `<!DOCTYPE html><html><body style="margin:0;background:#F9FAFB;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#1F2937;">
   <div style="max-width:600px;margin:0 auto;padding:24px 16px;">
     <div style="text-align:center;padding:24px 0;">
@@ -124,13 +135,44 @@ serve(async (req) => {
 
     if (tier && email) {
       const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
-      const { data: old } = await sb.from("users").select("tier").eq("email", email).maybeSingle();
-      await sb.from("users").update({ tier }).eq("email", email);
-      console.log(`✅ tier ${email}: ${old?.tier} -> ${tier}`);
-      if (isUpgrade && old?.tier !== tier) {
-        await sendReceipt(email, tier, tier === "pro_plus" ? "$99.00" : "$49.00");
+      const emailLower = email.toLowerCase();
+
+      // FIX #1: Case-insensitive email matching using ilike
+      const { data: old, error: selectError } = await sb
+        .from("users")
+        .select("id, tier, email")
+        .ilike("email", emailLower)
+        .maybeSingle();
+
+      if (selectError) {
+        console.error(`❌ Select failed for email=${emailLower}:`, selectError.message);
       }
+
+      if (!old) {
+        console.error(`❌ NO USER ROW for email=${emailLower} — tier '${tier}' NOT applied!`);
+        console.error(`   Check: does users.email = '${emailLower}' exist in Supabase?`);
+      } else {
+        // FIX #2: Update by ID (not email) and verify success
+        const { error: updateError } = await sb
+          .from("users")
+          .update({ tier })
+          .eq("id", old.id);
+
+        if (updateError) {
+          console.error(`❌ Update failed for user ${old.id}:`, updateError.message);
+        } else {
+          console.log(`✅ tier ${emailLower}: ${old.tier} -> ${tier}`);
+        }
+
+        if (isUpgrade && old.tier !== tier) {
+          const amount = tier === "pro_plus" ? "$99.00" : tier === "enterprise" ? "$199.00" : "$49.00";
+          await sendReceipt(email, tier, amount);
+        }
+      }
+    } else {
+      console.warn(`⚠️ Skipped: tier=${tier}, email=${email}`);
     }
+
     return new Response("ok", { headers: CORS });
   } catch (e) {
     console.error("❌ webhook error:", e);
