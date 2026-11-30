@@ -18,3 +18,12 @@ __pycache__/
 scrapers/.env
 ai/.env
 scrapers/scraper.log
+__pycache__/
+*.py[cod]
+venv/
+.env
+*.log
+.temp/
+*.cache
+.firebase/
+node_modules/
