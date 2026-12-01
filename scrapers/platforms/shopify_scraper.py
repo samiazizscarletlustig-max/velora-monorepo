@@ -31,9 +31,10 @@ HEADERS = {
     "Upgrade-Insecure-Requests": "1",
 }
 
-# Strict cap to respect tier limits and GitHub Actions free tier
-MAX_PRODUCTS = 250  
-MAX_JSON_PAGES = 10  # 10 pages * 250 = 2500 (more than enough for most tiers)
+# ★ FIX: Raised internal cap so main.py's tier-based limit (300/1000/2500) controls the final count.
+# 10 pages × 250 = 2500 max — enough for Pro Plus; main.py will trim to the tier's actual cap.
+MAX_PRODUCTS = 2500
+MAX_JSON_PAGES = 10  # 10 pages × 250 = 2500 (matches MAX_PRODUCTS)
 MAX_WORKERS = 4
 
 
