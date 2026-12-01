@@ -661,9 +661,9 @@ class DatabaseManager:
         try:
             rows, offset = [], 0
             while True:
-                response = self.supabase.table('competitors').select(
-                    'id, name, website, shopify_store, user_id, last_scan_at'
-                ).order('last_scan_at', desc=False, nullsfirst=True).range(
+                response = self.supabase.table("competitors").select(
+                    "id, name, website, shopify_store, user_id, last_scan_at"
+                ).order("last_scan_at", desc=False, nullsfirst=True).range(
                     offset, offset + 999
                 ).execute()
                 batch = response.data or []
@@ -672,13 +672,13 @@ class DatabaseManager:
                     break
                 offset += 1000
             if not rows:
-                self.logger.info('Found 0 competitors')
+                self.logger.info("Found 0 competitors")
                 return []
 
             user_ids = list({r.get('user_id') for r in rows if r.get('user_id')})
             tiers = {}
             if user_ids:
-                ures = self.supabase.table('users').select('id, tier').in_('id', user_ids).execute()
+                ures = self.supabase.table("users").select("id, tier").in_("id", user_ids).execute()
                 tiers = {u['id']: normalize_tier(u.get('tier')) for u in (ures.data or [])}
 
             now = datetime.now(timezone.utc)
@@ -686,10 +686,10 @@ class DatabaseManager:
             for row in rows:
                 uid = row.get('user_id')
                 if not uid:
-                    self.logger.warning('[TIER-FAIL] %s: competitor.user_id is NULL -> defaulting to free. FIX: set user_id on this row.' % row.get('name'))
+                    self.logger.warning("[TIER-FAIL] %s: competitor.user_id is NULL -> defaulting to free. FIX: set user_id on this row." % row.get('name'))
                     tier = 'free'
                 elif uid not in tiers:
-                    self.logger.warning('[TIER-FAIL] %s: user_id=%s not found in users table -> defaulting to free.' % (row.get('name'), uid))
+                    self.logger.warning("[TIER-FAIL] %s: user_id=%s not found in users table -> defaulting to free." % (row.get('name'), uid))
                     tier = 'free'
                 else:
                     tier = tiers[uid]
@@ -698,7 +698,7 @@ class DatabaseManager:
                 per_user[uid] = per_user.get(uid, 0) + 1
 
                 if per_user[uid] > limits['max_competitors']:
-                    self.logger.info('[SKIP-CAP] %s (%s): over %d competitor cap' % (row.get('name'), tier, limits['max_competitors']))
+                    self.logger.info("[SKIP-CAP] %s (%s): over %d competitor cap" % (row.get('name'), tier, limits['max_competitors']))
                     continue
 
                 if not force_all:
@@ -709,22 +709,22 @@ class DatabaseManager:
                         required = limits['scan_interval_hours']
                         if hours < required:
                             if tier == 'free' and hours >= 6:
-                                self.logger.info('[SKIP] %s (free): %.1fh < 24h -- if this user is actually PRO, fix users.tier or user_id' % (row.get('name'), hours))
+                                self.logger.info("[SKIP] %s (free): %.1fh < 24h -- if this user is actually PRO, fix users.tier or user_id" % (row.get('name'), hours))
                             else:
-                                self.logger.info('[SKIP] %s (%s): %.1fh < %dh' % (row.get('name'), tier, hours, required))
+                                self.logger.info("[SKIP] %s (%s): %.1fh < %dh" % (row.get('name'), tier, hours, required))
                             continue
-                        self.logger.info('[SCAN] %s (%s): %.1fh >= %dh' % (row.get('name'), tier, hours, required))
+                        self.logger.info("[SCAN] %s (%s): %.1fh >= %dh" % (row.get('name'), tier, hours, required))
                     else:
-                        self.logger.info('[SCAN] %s (%s): Never scanned' % (row.get('name'), tier))
+                        self.logger.info("[SCAN] %s (%s): Never scanned" % (row.get('name'), tier))
 
                 row['_tier'] = tier
                 row['_limits'] = limits
                 pending.append(row)
 
-            self.logger.info('Found %d competitors to scan' % len(pending))
+            self.logger.info("Found %d competitors to scan" % len(pending))
             return pending
         except Exception as e:
-            self.logger.error('Failed to fetch competitors: %s' % e)
+            self.logger.error("Failed to fetch competitors: %s" % e)
             return []
 
     def get_user_tier(self, user_id: Optional[str]) -> str:
