@@ -2,12 +2,26 @@ name: 🚀 Velora Auto-Scan
 
 on:
   schedule:
-    # ✅ تم التعديل: التشغيل التلقائي كل ساعة (بدلاً من كل 3 ساعات)
-    # المنطق داخل الكود (main.py) هو الذي يقرر من يُمسح حسب خطة كل مستخدم:
-    # (Free: كل 24h، Pro: كل 6h، Pro Plus: كل 3h، Enterprise: كل 1h)
-    # الاستيقاظ كل ساعة يضمن عدم تأخر أي مستخدم عن جدوله الزمني المحدد.
+    # Run every 30 minutes to catch all tier schedules:
+    # - Free: every 24h (1 scan/day)
+    # - Pro: every 6h (4 scans/day)
+    # - Pro Plus: every 3h (8 scans/day)
+    # - Enterprise: every 1h (24 scans/day)
+    # The cron wakes up frequently, but main.py only scans competitors
+    # whose tier interval has elapsed since last_scan_at.
     - cron: '*/30 * * * *'
-  workflow_dispatch:  # تشغيل يدوي من GitHub
+  
+  workflow_dispatch:
+    inputs:
+      force_all:
+        description: 'Force scan ALL competitors (ignore tier schedules)'
+        required: false
+        default: false
+        type: boolean
+      competitor_url:
+        description: 'Scan specific competitor URL (optional)'
+        required: false
+        type: string
 
 concurrency:
   group: velora-scan
@@ -16,7 +30,8 @@ concurrency:
 jobs:
   scan-all:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30  # Prevent runaway jobs
+    
     steps:
       - name: 📥 Checkout code
         uses: actions/checkout@v4
@@ -33,36 +48,67 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          # 📧 حزمة Resend للإيميلات التلقائية
           pip install resend
 
       - name: 🔐 Setup environment
         working-directory: ./scrapers
         run: |
+          # Supabase credentials
           echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" > .env
           echo "SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" >> .env
+          
+          # AI API keys (optional, for future AI features)
           echo "HF_API_KEY=${{ secrets.HF_API_KEY }}" >> .env
           echo "GROQ_API_KEY=${{ secrets.GROQ_API_KEY }}" >> .env
           echo "USE_LOCAL_OLLAMA=false" >> .env
-          echo "SCAN_INTERVAL=3600" >> .env
+          
+          # Scraper configuration
           echo "MAX_RETRIES=3" >> .env
-          # 📧 متغيرات الإيميلات التلقائية
+          
+          # Email notifications
           echo "RESEND_API_KEY=${{ secrets.RESEND_API_KEY }}" >> .env
           echo "EMAIL_FROM_ADDRESS=Velora <onboarding@resend.dev>" >> .env
           echo "APP_URL=https://velora-8c3e8.web.app" >> .env
 
-      - name: 🚀 Run scan (Tier-Aware; Force-All only on manual run)
+      - name: 🚀 Run scan (Tier-Aware Dynamic Mode)
         working-directory: ./scrapers
         run: |
+          echo "=========================================="
+          echo "Starting Velora Auto-Scan"
+          echo "Mode: Tier-Aware Dynamic"
+          echo "Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          echo "=========================================="
+          
+          # Determine scan mode based on inputs
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            python main.py --force-all
+            if [ "${{ inputs.force_all }}" = "true" ]; then
+              echo "⚠️  FORCE-ALL mode: Scanning ALL competitors regardless of tier schedule"
+              python main.py --force-all
+            elif [ -n "${{ inputs.competitor_url }}" ]; then
+              echo "🎯 Single competitor mode: ${{ inputs.competitor_url }}"
+              python main.py "${{ inputs.competitor_url }}"
+            else
+              echo "✅ Manual run: Tier-aware scan (respects schedules)"
+              python main.py
+            fi
           else
+            echo "⏰ Scheduled run: Tier-aware scan (respects schedules)"
             python main.py
           fi
+
+      - name: 📊 Scan summary
+        if: always()
+        run: |
+          echo "=========================================="
+          echo "Scan completed at: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          echo "=========================================="
 
       - name: 📤 Upload logs (if failed)
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: scan-logs
-          path: scrapers/scraper.log
+          name: scan-logs-${{ github.run_number }}
+          path: |
+            scrapers/scraper.log
+            scrapers/.env
+          retention-days: 7
