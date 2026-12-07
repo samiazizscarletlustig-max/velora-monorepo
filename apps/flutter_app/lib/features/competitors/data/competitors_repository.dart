@@ -464,22 +464,21 @@ class CompetitorsRepository {
 
   Future<Map<String, int>> _batchCountProducts(List<String> competitorIds) async {
     if (competitorIds.isEmpty) return {};
-    try {
-      final products = await _client
-          .from('products')
-          .select('competitor_id')
-          .inFilter('competitor_id', competitorIds);
-
-      final counts = <String, int>{};
-      for (final p in products) {
-        final cid = p['competitor_id'] as String;
-        counts[cid] = (counts[cid] ?? 0) + 1;
+    final counts = <String, int>{};
+    await Future.wait(competitorIds.map((id) async {
+      try {
+        final response = await _client
+            .from('products')
+            .select('id')
+            .eq('competitor_id', id)
+            .count(CountOption.exact);
+        counts[id] = response.count ?? 0;
+      } catch (e) {
+        _logError('_batchCountProducts', e, null);
+        counts[id] = 0;
       }
-      return counts;
-    } catch (e) {
-      _logError('_batchCountProducts', e, null);
-      return {};
-    }
+    }));
+    return counts;
   }
 
   Future<int> _countProductsForCompetitor(String competitorId) async {
@@ -487,8 +486,9 @@ class CompetitorsRepository {
       final response = await _client
           .from('products')
           .select('id')
-          .eq('competitor_id', competitorId);
-      return response.length;
+          .eq('competitor_id', competitorId)
+          .count(CountOption.exact);
+      return response.count ?? 0;
     } catch (e) {
       return 0;
     }
@@ -504,12 +504,8 @@ class CompetitorsRepository {
       final ids = competitors.map((c) => c['id'] as String).toList();
       if (ids.isEmpty) return 0;
 
-      final response = await _client
-          .from('products')
-          .select('id')
-          .inFilter('competitor_id', ids);
-
-      return response.length;
+      final counts = await _batchCountProducts(ids);
+      return counts.values.fold<int>(0, (sum, c) => sum + c);
     } catch (e) {
       return 0;
     }
