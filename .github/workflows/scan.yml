@@ -2,15 +2,13 @@ name: 🚀 Velora Auto-Scan
 
 on:
   schedule:
-    # Run every 30 minutes to catch all tier schedules:
-    # - Free: every 24h (1 scan/day)
-    # - Pro: every 6h (4 scans/day)
-    # - Pro Plus: every 3h (8 scans/day)
-    # - Enterprise: every 1h (24 scans/day)
-    # The cron wakes up frequently, but main.py only scans competitors
-    # whose tier interval has elapsed since last_scan_at.
+    # Run every 30 minutes to catch tier schedules cleanly:
+    # - Free: every 24h
+    # - Pro: every 6h
+    # - Pro Plus: every 3h
+    # - Enterprise: every 1h
     - cron: '*/30 * * * *'
-  
+
   workflow_dispatch:
     inputs:
       force_all:
@@ -30,8 +28,8 @@ concurrency:
 jobs:
   scan-all:
     runs-on: ubuntu-latest
-    timeout-minutes: 30  # Prevent runaway jobs
-    
+    timeout-minutes: 30
+
     steps:
       - name: 📥 Checkout code
         uses: actions/checkout@v4
@@ -53,33 +51,57 @@ jobs:
       - name: 🔐 Setup environment
         working-directory: ./scrapers
         run: |
-          # Supabase credentials
-          echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" > .env
-          echo "SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" >> .env
-          
-          # AI API keys (optional, for future AI features)
-          echo "HF_API_KEY=${{ secrets.HF_API_KEY }}" >> .env
-          echo "GROQ_API_KEY=${{ secrets.GROQ_API_KEY }}" >> .env
-          echo "USE_LOCAL_OLLAMA=false" >> .env
-          
-          # Scraper configuration
-          echo "MAX_RETRIES=3" >> .env
-          
-          # Email notifications
-          echo "RESEND_API_KEY=${{ secrets.RESEND_API_KEY }}" >> .env
-          echo "EMAIL_FROM_ADDRESS=Velora <onboarding@resend.dev>" >> .env
-          echo "APP_URL=https://velora-8c3e8.web.app" >> .env
+          set -e
+          : "${SUPABASE_URL:?Missing SUPABASE_URL secret}"
+          : "${SUPABASE_SERVICE_ROLE_KEY:?Missing SUPABASE_SERVICE_ROLE_KEY secret}"
+
+          umask 077
+          cat <<'EOF' > .env
+          SUPABASE_URL=__SUPABASE_URL__
+          SUPABASE_SERVICE_ROLE_KEY=__SUPABASE_SERVICE_ROLE_KEY__
+          HF_API_KEY=__HF_API_KEY__
+          GROQ_API_KEY=__GROQ_API_KEY__
+          USE_LOCAL_OLLAMA=false
+          MAX_RETRIES=3
+          RESEND_API_KEY=__RESEND_API_KEY__
+          EMAIL_FROM_ADDRESS=Velora <onboarding@resend.dev>
+          APP_URL=https://velora-8c3e8.web.app
+          EOF
+
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          env_path = Path(".env")
+          content = env_path.read_text(encoding="utf-8")
+          replacements = {
+              "__SUPABASE_URL__": os.environ.get("SUPABASE_URL", ""),
+              "__SUPABASE_SERVICE_ROLE_KEY__": os.environ.get("SUPABASE_SERVICE_ROLE_KEY", ""),
+              "__HF_API_KEY__": os.environ.get("HF_API_KEY", ""),
+              "__GROQ_API_KEY__": os.environ.get("GROQ_API_KEY", ""),
+              "__RESEND_API_KEY__": os.environ.get("RESEND_API_KEY", ""),
+          }
+          for k, v in replacements.items():
+              content = content.replace(k, v)
+          env_path.write_text(content, encoding="utf-8")
+          PY
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          HF_API_KEY: ${{ secrets.HF_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
 
       - name: 🚀 Run scan (Tier-Aware Dynamic Mode)
         working-directory: ./scrapers
         run: |
+          set -e
           echo "=========================================="
           echo "Starting Velora Auto-Scan"
           echo "Mode: Tier-Aware Dynamic"
           echo "Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
           echo "=========================================="
-          
-          # Determine scan mode based on inputs
+
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             if [ "${{ inputs.force_all }}" = "true" ]; then
               echo "⚠️  FORCE-ALL mode: Scanning ALL competitors regardless of tier schedule"
@@ -108,7 +130,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: scan-logs-${{ github.run_number }}
-          path: |
-            scrapers/scraper.log
-            scrapers/.env
+          path: scrapers/scraper.log
           retention-days: 7
