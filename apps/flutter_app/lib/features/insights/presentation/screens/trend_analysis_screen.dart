@@ -50,24 +50,35 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
     });
 
     try {
-      final rawInsights = (widget.competitorId != null &&
+      // 1) Fetch insights from ai_insights (supports both type='trend' and general insights)
+      final dynamic rawInsights = (widget.competitorId != null &&
               widget.competitorId!.isNotEmpty)
           ? await _supabase
               .from('ai_insights')
               .select()
-              .eq('type', 'trend')
               .eq('competitor_id', widget.competitorId!)
               .order('created_at', ascending: false)
               .limit(30)
           : await _supabase
               .from('ai_insights')
               .select()
-              .eq('type', 'trend')
               .order('created_at', ascending: false)
               .limit(30);
 
-      final insightsList = List<dynamic>.from(rawInsights);
+      final allInsights = List<dynamic>.from(rawInsights);
+      final trendOnly = allInsights.where((raw) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final t = (m['type'] ?? m['category'] ?? '').toString().toLowerCase();
+        final title = (m['title'] ?? m['insight_title'] ?? '').toString().toLowerCase();
+        return t.contains('trend') ||
+            t.contains('price') ||
+            title.contains('trend') ||
+            title.contains('price');
+      }).toList();
 
+      final insightsList = trendOnly.isNotEmpty ? trendOnly : allInsights;
+
+      // 2) Compute real Price Up / Price Down / Stable via products -> price_history
       int upCount = 0;
       int downCount = 0;
       int stableCount = 0;
@@ -75,75 +86,88 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
       bool computedFromHistory = false;
 
       if (widget.competitorId != null && widget.competitorId!.isNotEmpty) {
-        final rawHistory = await _supabase
-            .from('price_history')
-            .select('product_url, product_title, price, recorded_at')
+        final rawProducts = await _supabase
+            .from('products')
+            .select('id')
             .eq('competitor_id', widget.competitorId!)
-            .order('recorded_at', ascending: false)
-            .limit(4000);
+            .limit(2000);
 
-        final historyRows = List<dynamic>.from(rawHistory);
+        final productList = List<dynamic>.from(rawProducts);
+        final productIds = productList
+            .map((p) => Map<String, dynamic>.from(p as Map)['id']?.toString() ?? '')
+            .where((id) => id.isNotEmpty)
+            .toList();
 
-        if (historyRows.isNotEmpty) {
-          final byTimestamp = <String, Map<String, double>>{};
-          for (final rawRow in historyRows) {
-            final row = Map<String, dynamic>.from(rawRow as Map);
-            final ts = row['recorded_at']?.toString() ?? '';
-            final rawUrl = row['product_url']?.toString().trim() ?? '';
-            final rawTitle = row['product_title']?.toString().trim() ?? '';
-            final key = rawUrl.isNotEmpty
-                ? rawUrl.toLowerCase()
-                : rawTitle.toLowerCase();
-            final priceVal = (row['price'] as num?)?.toDouble();
+        if (productIds.isNotEmpty) {
+          final rawHistory = await _supabase
+              .from('price_history')
+              .select('product_id, price, recorded_at')
+              .inFilter('product_id', productIds)
+              .order('recorded_at', ascending: false)
+              .limit(8000);
 
-            if (ts.isEmpty || key.isEmpty || priceVal == null || priceVal <= 0) {
-              continue;
-            }
-            byTimestamp.putIfAbsent(ts, () => <String, double>{})[key] =
-                priceVal;
-          }
+          final historyRows = List<dynamic>.from(rawHistory);
 
-          final sortedTimestamps = byTimestamp.keys.toList()
-            ..sort((a, b) => b.compareTo(a));
-          distinctScans = sortedTimestamps.length;
+          if (historyRows.isNotEmpty) {
+            final byTimestamp = <String, Map<String, double>>{};
+            for (final rawRow in historyRows) {
+              final row = Map<String, dynamic>.from(rawRow as Map);
+              final ts = row['recorded_at']?.toString() ?? '';
+              final pid = row['product_id']?.toString() ?? '';
+              final priceVal = (row['price'] as num?)?.toDouble();
 
-          if (sortedTimestamps.length >= 2) {
-            final latestMap = byTimestamp[sortedTimestamps[0]]!;
-            final previousMap = byTimestamp[sortedTimestamps[1]]!;
-
-            for (final entry in latestMap.entries) {
-              if (!previousMap.containsKey(entry.key)) continue;
-              final currPrice = entry.value;
-              final prevPrice = previousMap[entry.key]!;
-              if (prevPrice <= 0) continue;
-
-              final pctDiff = ((currPrice - prevPrice) / prevPrice) * 100.0;
-              if (pctDiff > 0.25) {
-                upCount++;
-              } else if (pctDiff < -0.25) {
-                downCount++;
-              } else {
-                stableCount++;
+              if (ts.isEmpty || pid.isEmpty || priceVal == null || priceVal <= 0) {
+                continue;
               }
+              byTimestamp.putIfAbsent(ts, () => <String, double>{})[pid] =
+                  priceVal;
             }
 
-            if ((upCount + downCount + stableCount) > 0) {
-              computedFromHistory = true;
-            }
-          } else if (sortedTimestamps.length == 1) {
-            stableCount = byTimestamp[sortedTimestamps[0]]!.length;
-            if (stableCount > 0) {
-              computedFromHistory = true;
+            final sortedTimestamps = byTimestamp.keys.toList()
+              ..sort((a, b) => b.compareTo(a));
+            distinctScans = sortedTimestamps.length;
+
+            if (sortedTimestamps.length >= 2) {
+              final latestMap = byTimestamp[sortedTimestamps[0]]!;
+              final previousMap = byTimestamp[sortedTimestamps[1]]!;
+
+              for (final entry in latestMap.entries) {
+                if (!previousMap.containsKey(entry.key)) continue;
+                final currPrice = entry.value;
+                final prevPrice = previousMap[entry.key]!;
+                if (prevPrice <= 0) continue;
+
+                final pctDiff = ((currPrice - prevPrice) / prevPrice) * 100.0;
+                if (pctDiff > 0.25) {
+                  upCount++;
+                } else if (pctDiff < -0.25) {
+                  downCount++;
+                } else {
+                  stableCount++;
+                }
+              }
+
+              if ((upCount + downCount + stableCount) > 0) {
+                computedFromHistory = true;
+              }
+            } else if (sortedTimestamps.length == 1) {
+              stableCount = byTimestamp[sortedTimestamps[0]]!.length;
+              if (stableCount > 0) {
+                computedFromHistory = true;
+              }
             }
           }
         }
       }
 
+      // 3) Fallback to insights text if price_history has no rows yet
       if (!computedFromHistory && insightsList.isNotEmpty) {
         for (final rawItem in insightsList) {
           final item = Map<String, dynamic>.from(rawItem as Map);
-          final title = item['title']?.toString().toLowerCase() ?? '';
-          final summary = item['summary']?.toString().toLowerCase() ?? '';
+          final title =
+              (item['title'] ?? item['insight_title'] ?? '').toString().toLowerCase();
+          final summary =
+              (item['summary'] ?? item['insight_details'] ?? '').toString().toLowerCase();
           if (title.contains('increasing') ||
               title.contains('up') ||
               summary.contains('increased') ||
@@ -542,6 +566,9 @@ class _TrendInsightCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final severity = (insight['severity'] ?? 'medium').toString().toLowerCase();
+    final title = (insight['title'] ?? insight['insight_title'] ?? 'Trend Insight').toString();
+    final summary = (insight['summary'] ?? insight['insight_details'] ?? '').toString();
+    final recommendation = (insight['ai_recommendation'] ?? insight['actionable_advice'] ?? '').toString();
 
     Color severityColor;
     switch (severity) {
@@ -582,7 +609,7 @@ class _TrendInsightCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      insight['title']?.toString() ?? 'Trend Insight',
+                      title,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
@@ -612,15 +639,14 @@ class _TrendInsightCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            insight['summary']?.toString() ?? '',
+            summary,
             style: TextStyle(
               fontSize: 14,
               height: 1.5,
               color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
             ),
           ),
-          if (insight['ai_recommendation'] != null &&
-              insight['ai_recommendation'].toString().isNotEmpty) ...[
+          if (recommendation.isNotEmpty) ...[
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
@@ -637,7 +663,7 @@ class _TrendInsightCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      insight['ai_recommendation'].toString(),
+                      recommendation,
                       style: TextStyle(
                         fontSize: 13,
                         height: 1.5,
