@@ -1,14 +1,13 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
-// ✅ استيراد شاشات التحليل
+// âœ… Ø§Ø³ØªÙŠØ±Ø§Ø¯ Ø´Ø§Ø´Ø§Øª Ø§Ù„ØªØ­Ù„ÙŠÙ„
 import 'competitor_analysis_screen.dart';
-import '../../../insights/presentation/screens/trend_analysis_screen.dart';
 
-// ✅✅ جديد: نظام الـ Tiers + نافذة الترقية
+// âœ…âœ… Ø¬Ø¯ÙŠØ¯: Ù†Ø¸Ø§Ù… Ø§Ù„Ù€ Tiers + Ù†Ø§ÙØ°Ø© Ø§Ù„ØªØ±Ù‚ÙŠØ©
 import '../../../billing/data/tier_repository.dart';
 import '../../../billing/widgets/upgrade_dialog.dart';
 
@@ -17,11 +16,11 @@ import '../../../../core/widgets/premium_widgets.dart';
 import '../../data/competitors_repository.dart';
 import '../providers/competitors_providers.dart';
 
-// ═══════════════════════════════════════════════════════════
-// 🎯 COMPETITORS SCREEN — AI PREMIUM EDITION (TIER-AWARE)
-// ✅ الإصلاح الجوهري محفوظ: نسخ القائمة قبل الفرز
-// ✅ جديد: بوابة الـ Tiers (Free=3 / Pro=10 / ProPlus=25 / Ent=∞)
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸŽ¯ COMPETITORS SCREEN â€” AI PREMIUM EDITION (TIER-AWARE)
+// âœ… Ø§Ù„Ø¥ØµÙ„Ø§Ø­ Ø§Ù„Ø¬ÙˆÙ‡Ø±ÙŠ Ù…Ø­ÙÙˆØ¸: Ù†Ø³Ø® Ø§Ù„Ù‚Ø§Ø¦Ù…Ø© Ù‚Ø¨Ù„ Ø§Ù„ÙØ±Ø²
+// âœ… Ø¬Ø¯ÙŠØ¯: Ø¨ÙˆØ§Ø¨Ø© Ø§Ù„Ù€ Tiers (Free=3 / Pro=10 / ProPlus=25 / Ent=âˆž)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class CompetitorsScreen extends ConsumerStatefulWidget {
   const CompetitorsScreen({super.key});
 
@@ -56,9 +55,9 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     super.dispose();
   }
 
-  // ═════════════════════════════════════════════════════════
-  // 🔒 بوابة الـ Tiers — تفحص الحد قبل فتح نافذة الإضافة
-  // ═════════════════════════════════════════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+  // ðŸ”’ Ø¨ÙˆØ§Ø¨Ø© Ø§Ù„Ù€ Tiers â€” ØªÙØ­Øµ Ø§Ù„Ø­Ø¯ Ù‚Ø¨Ù„ ÙØªØ­ Ù†Ø§ÙØ°Ø© Ø§Ù„Ø¥Ø¶Ø§ÙØ©
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   Future<void> _handleAddTap(BuildContext context, int currentCount) async {
     final tier = await TierRepository.getCurrentUserTier();
     final max = TierRepository.getMaxCompetitors(tier);
@@ -83,7 +82,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     final competitorsAsync = ref.watch(competitorsListProvider);
     final statsAsync = ref.watch(competitorsStatsProvider);
 
-    debugPrint('🏗️ [CompetitorsScreen] Building... Loading: ${competitorsAsync.isLoading}, Error: ${competitorsAsync.hasError}');
+    debugPrint('ðŸ—ï¸ [CompetitorsScreen] Building... Loading: ${competitorsAsync.isLoading}, Error: ${competitorsAsync.hasError}');
 
     return Scaffold(
       backgroundColor: AppColors.darkSurface,
@@ -93,7 +92,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
             onRefresh: () async {
               ref.invalidate(competitorsListProvider);
               ref.invalidate(competitorsStatsProvider);
-              setState(() {}); // ✅ تحديث شارة الخطة أيضاً
+              setState(() {}); // âœ… ØªØ­Ø¯ÙŠØ« Ø´Ø§Ø±Ø© Ø§Ù„Ø®Ø·Ø© Ø£ÙŠØ¶Ø§Ù‹
               await Future.delayed(const Duration(milliseconds: 500));
             },
             color: AppColors.darkAccent,
@@ -103,14 +102,14 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                 child: CircularProgressIndicator(color: AppColors.darkAccent),
               ),
               error: (e, stack) {
-                debugPrint('❌ [CompetitorsScreen] Error caught: $e');
+                debugPrint('âŒ [CompetitorsScreen] Error caught: $e');
                 return _ErrorState(
                   error: e.toString(),
                   onRetry: () => ref.invalidate(competitorsListProvider),
                 );
               },
               data: (competitors) {
-                debugPrint('✅ [CompetitorsScreen] Data loaded. Count: ${competitors.length}');
+                debugPrint('âœ… [CompetitorsScreen] Data loaded. Count: ${competitors.length}');
                 return _buildContent(context, competitors, statsAsync);
               },
             ),
@@ -194,14 +193,14 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     );
   }
 
-  // ═════════════════════════════════════════════════════════
-  // ✅✅✅ الإصلاح الجوهري — محفوظ كما هو ✅✅✅
-  // القائمة القادمة من الـ Provider ثابتة (unmodifiable)،
-  // لذا ننسخها أولاً إلى قائمة قابلة للتعديل قبل الفرز.
-  // ═════════════════════════════════════════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+  // âœ…âœ…âœ… Ø§Ù„Ø¥ØµÙ„Ø§Ø­ Ø§Ù„Ø¬ÙˆÙ‡Ø±ÙŠ â€” Ù…Ø­ÙÙˆØ¸ ÙƒÙ…Ø§ Ù‡Ùˆ âœ…âœ…âœ…
+  // Ø§Ù„Ù‚Ø§Ø¦Ù…Ø© Ø§Ù„Ù‚Ø§Ø¯Ù…Ø© Ù…Ù† Ø§Ù„Ù€ Provider Ø«Ø§Ø¨ØªØ© (unmodifiable)ØŒ
+  // Ù„Ø°Ø§ Ù†Ù†Ø³Ø®Ù‡Ø§ Ø£ÙˆÙ„Ø§Ù‹ Ø¥Ù„Ù‰ Ù‚Ø§Ø¦Ù…Ø© Ù‚Ø§Ø¨Ù„Ø© Ù„Ù„ØªØ¹Ø¯ÙŠÙ„ Ù‚Ø¨Ù„ Ø§Ù„ÙØ±Ø².
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   List<Competitor> _filterAndSort(List<Competitor> competitors) {
     final query = _searchCtrl.text.trim().toLowerCase();
-    var filtered = List<Competitor>.of(competitors); // ✅ نسخة قابلة للتعديل
+    var filtered = List<Competitor>.of(competitors); // âœ… Ù†Ø³Ø®Ø© Ù‚Ø§Ø¨Ù„Ø© Ù„Ù„ØªØ¹Ø¯ÙŠÙ„
     if (query.isNotEmpty) {
       filtered = filtered.where((c) {
         return c.name.toLowerCase().contains(query) ||
@@ -252,7 +251,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     _showSnackBar(
       context,
       success: true,
-      message: '🚀 AI Scan triggered for ${c.name}! Fetching data...',
+      message: 'ðŸš€ AI Scan triggered for ${c.name}! Fetching data...',
     );
 
     Future.delayed(const Duration(seconds: 2), () {
@@ -462,7 +461,6 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => TrendAnalysisScreen(
           competitorId: c.id,
           competitorName: c.name,
         ),
@@ -499,14 +497,14 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🎯 SORT MODES
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸŽ¯ SORT MODES
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 enum CompetitorSortMode {
   recentlyScanned('Recently scanned', Icons.schedule_rounded),
   newest('Newest first', Icons.fiber_new_rounded),
-  nameAsc('Name A → Z', Icons.sort_by_alpha_rounded),
-  nameDesc('Name Z → A', Icons.sort_by_alpha_rounded),
+  nameAsc('Name A â†’ Z', Icons.sort_by_alpha_rounded),
+  nameDesc('Name Z â†’ A', Icons.sort_by_alpha_rounded),
   productsDesc('Most products', Icons.inventory_2_rounded);
 
   final String label;
@@ -514,9 +512,9 @@ enum CompetitorSortMode {
   const CompetitorSortMode(this.label, this.icon);
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🏠 SCREEN HEADER (TIER-AWARE)
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸ  SCREEN HEADER (TIER-AWARE)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _ScreenHeader extends StatelessWidget {
   final VoidCallback onAdd;
   final int competitorCount;
@@ -589,9 +587,9 @@ class _ScreenHeader extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🏷️ PLAN USAGE CHIP — شارة الخطة والاستخدام (جديد)
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸ·ï¸ PLAN USAGE CHIP â€” Ø´Ø§Ø±Ø© Ø§Ù„Ø®Ø·Ø© ÙˆØ§Ù„Ø§Ø³ØªØ®Ø¯Ø§Ù… (Ø¬Ø¯ÙŠØ¯)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _PlanUsageChip extends StatelessWidget {
   final int count;
   const _PlanUsageChip({required this.count});
@@ -621,7 +619,7 @@ class _PlanUsageChip extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             Text(
-              '${tier.toUpperCase()} • $count/$max slots',
+              '${tier.toUpperCase()} â€¢ $count/$max slots',
               style: TextStyle(
                 color: color,
                 fontSize: 10,
@@ -636,9 +634,9 @@ class _PlanUsageChip extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🔍 SEARCH + SORT TOOLBAR
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸ” SEARCH + SORT TOOLBAR
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _SearchSortToolbar extends StatelessWidget {
   final TextEditingController searchController;
   final FocusNode focusNode;
@@ -707,9 +705,9 @@ class _SearchSortToolbar extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🔍 PREMIUM SEARCH BAR
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸ” PREMIUM SEARCH BAR
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _PremiumSearchBar extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
@@ -804,7 +802,7 @@ class _PremiumSearchBar extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              '⌘ K',
+              'âŒ˜ K',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -818,9 +816,9 @@ class _PremiumSearchBar extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🔢 RESULTS COUNTER
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸ”¢ RESULTS COUNTER
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _ResultsCounter extends StatelessWidget {
   final int current;
   final int total;
@@ -853,9 +851,9 @@ class _ResultsCounter extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🎚️ SORT DROPDOWN
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸŽšï¸ SORT DROPDOWN
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _SortDropdown extends StatelessWidget {
   final CompetitorSortMode currentMode;
   final ValueChanged<CompetitorSortMode> onChanged;
@@ -934,9 +932,9 @@ class _SortDropdown extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 📊 ANIMATED STATS ROW
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸ“Š ANIMATED STATS ROW
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _AnimatedStatsRow extends StatelessWidget {
   final CompetitorStats stats;
   const _AnimatedStatsRow({required this.stats});
@@ -1111,9 +1109,9 @@ class _StatsLoading extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🏪 COMPETITORS LIST
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸª COMPETITORS LIST
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _CompetitorsList extends StatelessWidget {
   final List<Competitor> competitors;
   final void Function(Competitor) onDelete;
@@ -1151,9 +1149,9 @@ class _CompetitorsList extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 💎 PREMIUM COMPETITOR CARD
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸ’Ž PREMIUM COMPETITOR CARD
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _PremiumCompetitorCard extends StatefulWidget {
   final Competitor competitor;
   final VoidCallback onDelete;
@@ -1291,9 +1289,9 @@ class _PremiumCompetitorCardState extends State<_PremiumCompetitorCard> {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// ⏱️ LAST SCAN STAT WITH PROGRESS RING
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// â±ï¸ LAST SCAN STAT WITH PROGRESS RING
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _LastScanStat extends StatelessWidget {
   final Competitor competitor;
   const _LastScanStat({required this.competitor});
@@ -1395,9 +1393,9 @@ class _RingPainter extends CustomPainter {
       old.progress != progress || old.color != color;
 }
 
-// ═══════════════════════════════════════════════════════════
-// ⚡ HOVER ACTIONS (Scan, View, Trends, Delete)
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// âš¡ HOVER ACTIONS (Scan, View, Trends, Delete)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _HoverActions extends StatelessWidget {
   final VoidCallback onScan;
   final VoidCallback onView;
@@ -1431,7 +1429,6 @@ class _HoverActions extends StatelessWidget {
       const SizedBox(width: 8),
       _ActionButton(
         icon: Icons.show_chart_rounded,
-        tooltip: 'View Price Trends',
         color: AppColors.warning,
         onTap: onViewTrends,
       ),
@@ -1482,9 +1479,9 @@ class _ActionButton extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🏷️ STATUS BADGE
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸ·ï¸ STATUS BADGE
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _StatusBadge extends StatelessWidget {
   final Competitor competitor;
   const _StatusBadge({required this.competitor});
@@ -1609,9 +1606,9 @@ class _FallbackAvatar extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🕳️ EMPTY STATE
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸ•³ï¸ EMPTY STATE
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _EmptyCompetitorsState extends StatelessWidget {
   final VoidCallback onAdd;
   const _EmptyCompetitorsState({required this.onAdd});
@@ -1693,9 +1690,9 @@ class _EmptyCompetitorsState extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🔍 NO RESULTS STATE
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ðŸ” NO RESULTS STATE
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _NoResultsState extends StatelessWidget {
   final String query;
   final VoidCallback onClear;
@@ -1773,9 +1770,9 @@ class _FeatureHint extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// ⏳ LOADING STATE
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// â³ LOADING STATE
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _LoadingState extends StatelessWidget {
   const _LoadingState();
 
@@ -1810,9 +1807,9 @@ class _LoadingState extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// ⚠️ ERROR STATE
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// âš ï¸ ERROR STATE
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _ErrorState extends StatelessWidget {
   final String error;
   final VoidCallback onRetry;
@@ -1869,9 +1866,9 @@ class _ErrorState extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// ➕ PREMIUM ADD DIALOG
-// ═══════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// âž• PREMIUM ADD DIALOG
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 class _PremiumAddDialog extends ConsumerStatefulWidget {
   final WidgetRef ref;
   const _PremiumAddDialog({required this.ref});

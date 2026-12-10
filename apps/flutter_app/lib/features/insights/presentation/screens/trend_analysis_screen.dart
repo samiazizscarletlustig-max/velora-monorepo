@@ -8,22 +8,17 @@ import 'package:timeago/timeago.dart' as timeago;
 import '../../../../core/config/app_colors.dart';
 import '../../../../core/widgets/premium_widgets.dart';
 
-class TrendAnalysisScreen extends ConsumerStatefulWidget {
   final String? competitorId;
   final String? competitorName;
 
-  const TrendAnalysisScreen({
     super.key,
     this.competitorId,
     this.competitorName,
   });
 
   @override
-  ConsumerState<TrendAnalysisScreen> createState() =>
-      _TrendAnalysisScreenState();
 }
 
-class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
   final SupabaseClient _supabase = Supabase.instance.client;
 
   bool _isLoading = true;
