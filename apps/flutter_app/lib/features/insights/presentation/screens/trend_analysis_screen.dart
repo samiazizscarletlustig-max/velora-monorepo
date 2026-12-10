@@ -50,33 +50,40 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
     });
 
     try {
-      // 1) Fetch insights from ai_insights (supports both type='trend' and general insights)
-      final dynamic rawInsights = (widget.competitorId != null &&
-              widget.competitorId!.isNotEmpty)
-          ? await _supabase
-              .from('ai_insights')
-              .select()
-              .eq('competitor_id', widget.competitorId!)
-              .order('created_at', ascending: false)
-              .limit(30)
-          : await _supabase
-              .from('ai_insights')
-              .select()
-              .order('created_at', ascending: false)
-              .limit(30);
+      // 1) Safely fetch ai_insights without assuming competitor_id column exists
+      List<dynamic> insightsList = [];
+      try {
+        final dynamic rawInsights = await _supabase
+            .from('ai_insights')
+            .select()
+            .order('created_at', ascending: false)
+            .limit(30);
 
-      final allInsights = List<dynamic>.from(rawInsights);
-      final trendOnly = allInsights.where((raw) {
-        final m = Map<String, dynamic>.from(raw as Map);
-        final t = (m['type'] ?? m['category'] ?? '').toString().toLowerCase();
-        final title = (m['title'] ?? m['insight_title'] ?? '').toString().toLowerCase();
-        return t.contains('trend') ||
-            t.contains('price') ||
-            title.contains('trend') ||
-            title.contains('price');
-      }).toList();
+        final allInsights = List<dynamic>.from(rawInsights);
+        final compName = (widget.competitorName ?? '').trim().toLowerCase();
 
-      final insightsList = trendOnly.isNotEmpty ? trendOnly : allInsights;
+        final matchedInsights = allInsights.where((raw) {
+          final m = Map<String, dynamic>.from(raw as Map);
+          final t = (m['type'] ?? m['category'] ?? '').toString().toLowerCase();
+          final title =
+              (m['title'] ?? m['insight_title'] ?? '').toString().toLowerCase();
+          final details =
+              (m['summary'] ?? m['insight_details'] ?? '').toString().toLowerCase();
+
+          final matchesType = t.contains('trend') ||
+              t.contains('price') ||
+              title.contains('trend') ||
+              title.contains('price');
+
+          if (!matchesType) return false;
+          if (compName.isEmpty) return true;
+          return title.contains(compName) || details.contains(compName);
+        }).toList();
+
+        insightsList = matchedInsights;
+      } catch (_) {
+        insightsList = [];
+      }
 
       // 2) Compute real Price Up / Price Down / Stable via products -> price_history
       int upCount = 0;
@@ -86,7 +93,7 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
       bool computedFromHistory = false;
 
       if (widget.competitorId != null && widget.competitorId!.isNotEmpty) {
-        final rawProducts = await _supabase
+        final dynamic rawProducts = await _supabase
             .from('products')
             .select('id')
             .eq('competitor_id', widget.competitorId!)
@@ -94,12 +101,13 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
 
         final productList = List<dynamic>.from(rawProducts);
         final productIds = productList
-            .map((p) => Map<String, dynamic>.from(p as Map)['id']?.toString() ?? '')
+            .map((p) =>
+                Map<String, dynamic>.from(p as Map)['id']?.toString() ?? '')
             .where((id) => id.isNotEmpty)
             .toList();
 
         if (productIds.isNotEmpty) {
-          final rawHistory = await _supabase
+          final dynamic rawHistory = await _supabase
               .from('price_history')
               .select('product_id, price, recorded_at')
               .inFilter('product_id', productIds)
@@ -116,7 +124,10 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
               final pid = row['product_id']?.toString() ?? '';
               final priceVal = (row['price'] as num?)?.toDouble();
 
-              if (ts.isEmpty || pid.isEmpty || priceVal == null || priceVal <= 0) {
+              if (ts.isEmpty ||
+                  pid.isEmpty ||
+                  priceVal == null ||
+                  priceVal <= 0) {
                 continue;
               }
               byTimestamp.putIfAbsent(ts, () => <String, double>{})[pid] =
@@ -164,10 +175,12 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
       if (!computedFromHistory && insightsList.isNotEmpty) {
         for (final rawItem in insightsList) {
           final item = Map<String, dynamic>.from(rawItem as Map);
-          final title =
-              (item['title'] ?? item['insight_title'] ?? '').toString().toLowerCase();
-          final summary =
-              (item['summary'] ?? item['insight_details'] ?? '').toString().toLowerCase();
+          final title = (item['title'] ?? item['insight_title'] ?? '')
+              .toString()
+              .toLowerCase();
+          final summary = (item['summary'] ?? item['insight_details'] ?? '')
+              .toString()
+              .toLowerCase();
           if (title.contains('increasing') ||
               title.contains('up') ||
               summary.contains('increased') ||
@@ -566,9 +579,14 @@ class _TrendInsightCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final severity = (insight['severity'] ?? 'medium').toString().toLowerCase();
-    final title = (insight['title'] ?? insight['insight_title'] ?? 'Trend Insight').toString();
-    final summary = (insight['summary'] ?? insight['insight_details'] ?? '').toString();
-    final recommendation = (insight['ai_recommendation'] ?? insight['actionable_advice'] ?? '').toString();
+    final title =
+        (insight['title'] ?? insight['insight_title'] ?? 'Trend Insight')
+            .toString();
+    final summary =
+        (insight['summary'] ?? insight['insight_details'] ?? '').toString();
+    final recommendation =
+        (insight['ai_recommendation'] ?? insight['actionable_advice'] ?? '')
+            .toString();
 
     Color severityColor;
     switch (severity) {
@@ -686,7 +704,8 @@ class _TrendInsightCard extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 insight['created_at'] != null
-                    ? timeago.format(DateTime.parse(insight['created_at'].toString()))
+                    ? timeago
+                        .format(DateTime.parse(insight['created_at'].toString()))
                     : 'Recently',
                 style: const TextStyle(
                     fontSize: 12,
