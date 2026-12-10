@@ -1,5 +1,5 @@
 """
-Velora v5.2 — Deterministic Competitive Intelligence Engine
+Velora v5.3 — Deterministic Competitive Intelligence Engine
 ============================================================
 Architecture: GitHub Actions (hourly) → Scraper → Math Engine → Supabase → Flutter
 Tiers: free(24h) / pro(6h) / pro_plus(3h) / enterprise(1h)
@@ -19,7 +19,7 @@ from enum import Enum
 # ===================================================================
 # VERSION & CONFIGURATION
 # ===================================================================
-VERSION = "5.2.0"
+VERSION = "5.3.0"
 SELFTEST_MODE = "--selftest" in sys.argv
 
 SCRAPERS_DIR = Path(__file__).resolve().parent
@@ -117,6 +117,11 @@ VOICE_PREFIX = {"directive": "Directive:", "working": "Recommended:", "hypothesi
 
 # Data quality gate (v5.2.1)
 DQ_CONF_PENALTY, DQ_MIN_UNIFORM_N, DQ_UNNAMED_SHARE = 0.25, 5, 0.50
+
+# Confidence calibration (v5.3): only direct observations with enough sample AND scan
+# history can approach 1.00; keyword-derived and modeled insights are capped.
+CONF_W_SAMPLE, CONF_W_HISTORY = 0.75, 0.25
+HEURISTIC_CONF_CAP, MODELED_CONF_CAP = 0.70, 0.60
 
 # Stockout guard
 CONTRACTION_MIN_ITEMS, CONTRACTION_MIN_OBS = 3, 3
@@ -1037,6 +1042,15 @@ _GAP_LEXICON = {
     "minimalist": (),
 }
 
+_CAT_IRREGULAR = {"accessory": "accessories", "jewelry": "jewelry", "underwear": "underwear",
+                  "short": "shorts", "pant": "pants", "legging": "leggings", "scarf": "scarves"}
+
+def category_label(kw: str) -> str:
+    """Plural, merchant-facing label for an inferred category keyword."""
+    if kw == "unidentified": return kw
+    if kw in _CAT_IRREGULAR: return _CAT_IRREGULAR[kw]
+    return kw + "es" if kw.endswith(("s", "sh", "ch", "x", "z")) else kw + "s"
+
 class PremiumDeterministicMarketIntelligenceEngine:
     CATEGORY_KEYWORDS = [
         "shirt", "pant", "shoe", "dress", "jacket", "bag", "hat", "sock", "accessory", "sweater",
@@ -1098,14 +1112,76 @@ class PremiumDeterministicMarketIntelligenceEngine:
             self._data = self._analyze_data()
         return self._data
 
-    def _title_near_price(self, target_price: float) -> str:
-        best_title, best_diff = "an unnamed product", float("inf")
+    def _nearest_sku(self, target_price: float, exclude: Tuple[Dict[str, Any], ...] = ()) -> Optional[Dict[str, Any]]:
+        best, best_diff = None, float("inf")
         for r in self.rows:
+            if any(r is e for e in exclude): continue
             diff = abs(r["price"] - target_price)
             if diff < best_diff:
-                best_diff = diff
-                best_title = r["raw"] or best_title
-        return best_title
+                best, best_diff = r, diff
+        return best
+
+    def _title_near_price(self, target_price: float) -> str:
+        r = self._nearest_sku(target_price)
+        return r["raw"] if r else ""
+
+    @staticmethod
+    def _sku_ref(title: str, price: float) -> str:
+        return f"'{title}' ({usd(price)})" if title else f"a {usd(price)} item"
+
+    @staticmethod
+    def _price_style(d) -> Tuple[str, int]:
+        """Observed pricing style: ('charm', cents) or ('whole', 0). Mirrors _price_architecture_rec."""
+        psych, rnd = d['psych_pct'], d['round_pct']
+        try: cents = int(str(d['top_ending']).lstrip('.')) if d['top_ending'] else 99
+        except ValueError: cents = 99
+        if psych >= PSYCH_HIGH: return "charm", cents
+        if psych <= PSYCH_LOW: return "whole", 0
+        return ("charm", cents) if psych > rnd else ("whole", 0)
+
+    def _snap_price(self, price: float, d, lo: Optional[float] = None, hi: Optional[float] = None) -> float:
+        """Align a computed price with the competitor's observed price style (optionally inside (lo, hi))."""
+        style, cents = self._price_style(d)
+        p = max(_num(price), 0.0)
+        if style == "whole":
+            cands = [float(math.floor(p)), float(math.ceil(p))]
+        else:
+            base = math.floor(p)
+            cands = [base - 1 + cents / 100.0, base + cents / 100.0, base + 1 + cents / 100.0]
+        cands = [c for c in cands if c > 0]
+        if lo is not None and hi is not None:
+            cands = [c for c in cands if lo < c < hi]
+        if not cands: return round(p, 2)
+        return round(min(cands, key=lambda c: (abs(c - p), c)), 2)
+
+    def _snap_rule(self, d) -> str:
+        style, cents = self._price_style(d)
+        if style == "whole":
+            return f"rounded to a whole dollar to match their pricing: {d['round_pct']}% whole-dollar, {d['psych_pct']}% charm endings"
+        return f"snapped to a .{cents:02d} ending to match their pricing: {d['psych_pct']}% charm endings"
+
+    def _gap_launch_price(self, d) -> float:
+        lo, hi = d['largest_gap_from'], d['largest_gap_to']
+        return self._snap_price((lo + hi) / 2.0, d, lo=lo, hi=hi)
+
+    def _flash_offer(self, d) -> Optional[Dict[str, Any]]:
+        ref = self._nearest_sku(d['median_price'])
+        if ref is None or ref['price'] <= 0: return None
+        price = self._snap_price(ref['price'] * (1 - FLASH_DISCOUNT), d)
+        return {"ref": self._sku_ref(ref['raw'], ref['price']), "price": price,
+                "pct": int(round((1 - price / ref['price']) * 100))}
+
+    def _bundle_offer(self, d) -> Optional[Dict[str, Any]]:
+        a = self._nearest_sku(d['median_price'])
+        if a is None: return None
+        b = self._nearest_sku(d['median_price'], exclude=(a,))
+        if b is None: return None
+        combined = a['price'] + b['price']
+        price = self._snap_price(combined * BUNDLE_PRICE_FACTOR / 2.0, d)
+        if price >= combined: return None
+        return {"a": self._sku_ref(a['raw'], a['price']), "b": self._sku_ref(b['raw'], b['price']),
+                "combined": round(combined, 2), "price": price,
+                "pct": int(round((1 - price / combined) * 100))}
 
     @staticmethod
     def _format_sample_titles(samples: List[str], max_show: int = 2) -> str:
@@ -1115,11 +1191,30 @@ class PremiumDeterministicMarketIntelligenceEngine:
         return f"{shown[0]} and {shown[1]}"
 
     @staticmethod
-    def _anchor_label(d) -> str:
-        """Human-readable anchor for launch/bundle copy; never emits 'unknown'."""
-        if d['top_cat_samples']: return d['top_cat_samples'][0]
-        if d['top_cat'] == "unidentified": return "unidentified product"
-        return f"the {d['top_cat']} line"
+    def _anchor_phrase(d) -> str:
+        """Merchant-facing reference to what a launch/bundle is anchored on (quotes included)."""
+        if d['top_cat_samples']: return f"'{d['top_cat_samples'][0]}'"
+        if d['cat_known']: return f"their {d['top_cat_label']} range"
+        return "their core range"
+
+    @staticmethod
+    def _conf_observed(d) -> float:
+        """Direct catalog observation: needs sample size AND scan history to approach 1.00."""
+        return wconf([(CONF_W_SAMPLE, d['cs']), (CONF_W_HISTORY, d['cd'])])
+
+    @staticmethod
+    def _conf_heuristic(d, signal: float = 1.0) -> float:
+        """Title-keyword inference: never above HEURISTIC_CONF_CAP."""
+        raw = wconf([(0.6, d['cs']), (0.2, d['cd']), (0.2, clamp(_num(signal)))])
+        return round(min(raw, HEURISTIC_CONF_CAP), 2)
+
+    @staticmethod
+    def _conf_modeled(conf: float) -> float:
+        """Assumption-driven scenario: never above MODELED_CONF_CAP."""
+        return round(min(_num(conf), MODELED_CONF_CAP), 2)
+
+    def _hbasis(self, d, note: str) -> str:
+        return f"{self._basis(d)}; {note}"
 
     def _data_quality_reasons(self) -> List[str]:
         """Detect scraper garbage: uniform prices or mostly unnamed products."""
@@ -1163,19 +1258,22 @@ class PremiumDeterministicMarketIntelligenceEngine:
         mid_n = n - budget_n - premium_n
 
         category_counts, category_samples, cat_prices = Counter(), {}, {}
+        single_samples, multi_samples = {}, {}
         categorized = 0
         for r in self.rows:
-            hit = False
-            for kw, rx in self._CAT_RE.items():
-                if rx.search(r["norm"]):
-                    hit = True
-                    if kw not in cat_prices: cat_prices[kw] = []
-                    cat_prices[kw].append(r["price"])
-                    category_counts[kw] += 1
-                    samples = category_samples.setdefault(kw, [])
-                    if r["raw"] and r["raw"] not in samples and len(samples) < 2:
-                        samples.append(r["raw"])
-            categorized += 1 if hit else 0
+            hits = [kw for kw, rx in self._CAT_RE.items() if rx.search(r["norm"])]
+            for kw in hits:
+                cat_prices.setdefault(kw, []).append(r["price"])
+                category_counts[kw] += 1
+                if r["raw"]:
+                    bucket = single_samples if len(hits) == 1 else multi_samples
+                    lst = bucket.setdefault(kw, [])
+                    if r["raw"] not in lst and len(lst) < 2: lst.append(r["raw"])
+            categorized += 1 if hits else 0
+        # Prefer example titles that match only this category (avoids e.g. a 'shirt' example under 'short').
+        for kw in category_counts:
+            singles = single_samples.get(kw, [])
+            category_samples[kw] = (singles + [t for t in multi_samples.get(kw, []) if t not in singles])[:2]
 
         velocity_samples, scarcity_samples, freshness_samples = [], [], []
         promotion_count = budget_promo_count = premium_promo_count = 0
@@ -1258,7 +1356,9 @@ class PremiumDeterministicMarketIntelligenceEngine:
             "coverage_consistency": cov_cons, "coverage_low": coverage_low,
             "coverage_shift_pct": coverage_shift_pct, "prev_count": prev_count,
             "hhi_score": hhi_score, "hhi_interp": hhi_interp,
-            "top_cat": top_cat[0], "top_cat_count": top_cat[1], "top_cat_pct": top_cat_pct,
+            "top_cat": top_cat[0], "top_cat_label": category_label(top_cat[0]),
+            "cat_known": top_cat[0] != "unidentified", "cat_coverage_pct": round(categorized / n * 100, 1),
+            "top_cat_count": top_cat[1], "top_cat_pct": top_cat_pct,
             "top_cat_samples": category_samples.get(top_cat[0], []),
             "promo_pct": promo_pct, "budget_promo_count": budget_promo_count,
             "premium_promo_count": premium_promo_count, "n_gaps": len(price_gaps),
@@ -1300,11 +1400,11 @@ class PremiumDeterministicMarketIntelligenceEngine:
 
     def _launch_plan(self, d) -> Tuple[float, str]:
         if d['largest_gap_size'] > 0:
-            price = round((d['largest_gap_from'] + d['largest_gap_to']) / 2, 2)
+            price = self._gap_launch_price(d)
             return price, f"Gap-filler at {usd(price)}"
-        anchor = self._anchor_label(d)
-        price = round(d['avg_price'] * PREMIUM_ALT_MULT, 2)
-        return price, f"Premium alternative to '{anchor}' at {usd(price)}"
+        anchor = self._anchor_phrase(d)
+        price = self._snap_price(d['avg_price'] * PREMIUM_ALT_MULT, d)
+        return price, f"Premium alternative to {anchor} at {usd(price)}"
 
     def _dual_cov_text(self, d) -> str:
         raw, cw, k = d['cov'], d['cov_within'], d['n_cov_cats']
@@ -1318,15 +1418,19 @@ class PremiumDeterministicMarketIntelligenceEngine:
         psych, med = d['psych_pct'], d['median_price']
         if psych >= PSYCH_HIGH:
             ending = d['top_ending'] or ".99"
-            return f"Match their charm endings ({psych}% use them, led by {ending}). Price hero at {usd(round(med * (1 - HERO_UNDERCUT), 2))} ({int(HERO_UNDERCUT * 100)}% under median)."
+            hero = self._snap_price(med * (1 - HERO_UNDERCUT), d)
+            return f"Match their charm endings ({psych}% use them, led by {ending}). Price your hero near {usd(hero)} (about {int(HERO_UNDERCUT * 100)}% under their {usd(med)} median; {self._snap_rule(d)})."
         if psych <= PSYCH_LOW:
-            return f"Do NOT use charm endings ({psych}% use them, {d['round_pct']}% whole-dollar). Price on whole-dollar points at/above {usd(med)} median. Win on value/bundle/guarantee."
-        return f"Mixed charm usage ({psych}%). Use charm endings below {usd(med)} median, whole-dollar above."
+            return f"Do NOT use charm endings ({psych}% use them, {d['round_pct']}% whole-dollar). Price on whole-dollar points at/above their {usd(med)} median. Win on value/bundle/guarantee."
+        return f"Mixed charm usage ({psych}%). Use charm endings below their {usd(med)} median, whole-dollar above."
 
     def _cross_reference_text(self, d) -> Tuple[str, str]:
-        hhi, top_pct, cw, gap, top_cat = d['hhi_score'], d['top_cat_pct'], d['cov_within'], d['largest_gap_size'], d['top_cat']
+        if not d['cat_known']:
+            return ("Category data unavailable (no title matched a category keyword); only price-based findings apply.",
+                    "Rely on the price-ladder, gap and dispersion insights; review their collections manually to confirm category focus.")
+        hhi, top_pct, cw, gap, top_cat = d['hhi_score'], d['top_cat_pct'], d['cov_within'], d['largest_gap_size'], d['top_cat_label']
         has_gap = gap > 0
-        spec_price = usd(round(d['median_price'] * (1 - SPECIALIST_UNDERCUT), 2))
+        spec_price = usd(self._snap_price(d['median_price'] * (1 - SPECIALIST_UNDERCUT), d))
 
         if hhi > HHI_HIGH and top_pct > 20:
             if has_gap:
@@ -1349,32 +1453,38 @@ class PremiumDeterministicMarketIntelligenceEngine:
         return summary, rec
 
     def _build_quick_wins(self, d) -> List[str]:
-        wins, med = [], d['median_price']
-        if d['promo_pct'] < 5:
-            wins.append(f"Run {FLASH_HOURS}h flash sale at {usd(round(med * (1 - FLASH_DISCOUNT), 2))} ({int(FLASH_DISCOUNT * 100)}% under median) to capture price-sensitive shoppers.")
+        wins, rule = [], self._snap_rule(d)
+        flash = self._flash_offer(d)
+        if d['promo_pct'] < 5 and flash:
+            wins.append(f"Run a {FLASH_HOURS}h flash sale on your closest match to {flash['ref']}: {usd(flash['price'])} ({flash['pct']}% below their price; {rule}). Few promo keywords appear in their titles, so a short sale may stand out.")
         if d['largest_gap_size'] > 0:
-            wins.append(f"Launch gap-filler at {usd(round((d['largest_gap_from'] + d['largest_gap_to']) / 2, 2))} to occupy {usd(d['largest_gap_size'])} whitespace.")
+            wins.append(f"Launch a gap-filler at {usd(self._gap_launch_price(d))} (midpoint of their {usd(d['largest_gap_from'])}-{usd(d['largest_gap_to'])} gap; {rule}) to occupy {usd(d['largest_gap_size'])} of whitespace.")
         else:
-            wins.append(f"No gap — bundle two mid-tier SKUs (~{usd(med)} each) into {usd(round(med * BUNDLE_PRICE_FACTOR, 2))} bundle.")
+            bundle = self._bundle_offer(d)
+            if bundle:
+                wins.append(f"No gap to fill. Test a bundle matching their {bundle['a']} + {bundle['b']} at {usd(bundle['price'])}: {bundle['pct']}% below their {usd(bundle['combined'])} combined price ({rule}).")
         if self.disappeared_products:
             if d['coverage_low']:
                 wins.append(f"Verify {len(self.disappeared_products)} missing items (coverage varied {d['coverage_shift_pct']:.0f}%), then bid on confirmed ones.")
             else:
                 wins.append(f"Bid on keywords for {len(self.disappeared_products)} stocked-out items this week.")
         if d['velocity_samples']:
-            wins.append(f"Publish comparison content vs bestseller '{d['velocity_samples'][0]}'.")
+            wins.append(f"Publish comparison content vs bestseller-tagged '{d['velocity_samples'][0]}'.")
         if d['top_cat_samples']:
-            wins.append(f"Add complementary accessory to '{d['top_cat_samples'][0]}' to raise basket value.")
+            wins.append(f"Add a complementary accessory to your equivalent of '{d['top_cat_samples'][0]}' to raise basket value.")
+        if not wins:
+            wins.append("Observed pricing gives no specific 7-day price action; re-check after the next scan.")
         return wins[:4]
 
     def _build_timeline(self, d, be_units: int) -> str:
         if d['largest_gap_size'] > 0:
-            price = round((d['largest_gap_from'] + d['largest_gap_to']) / 2, 2)
-            d30 = f"30 Days: Launch {usd(price)} gap-filler, validate against {be_units:,} break-even units."
+            d30 = f"30 Days: Launch a {usd(self._gap_launch_price(d))} gap-filler and validate against the modeled {be_units:,}-unit break-even."
         else:
-            anchor = self._anchor_label(d)
-            d30 = f"30 Days: Launch bundled offer around '{anchor}', validate against {be_units:,} break-even units."
-        d60 = f"60 Days: Press on concentration (HHI {d['hhi_score']}) by adding SKUs adjacent to '{d['top_cat']}' ({d['top_cat_pct']}% of catalog)."
+            d30 = f"30 Days: Launch a bundled offer around {self._anchor_phrase(d)} and validate against the modeled {be_units:,}-unit break-even."
+        if d['cat_known']:
+            d60 = f"60 Days: Press on concentration (HHI {d['hhi_score']}) by adding SKUs adjacent to '{d['top_cat_label']}' ({d['top_cat_pct']}% of their priced catalog, inferred from titles)."
+        else:
+            d60 = "60 Days: Review their collections manually to confirm where their catalog is concentrated, then target adjacent ranges."
         d90 = f"90 Days: Keep own within-category CoV ≤ {min(d['cov_within'], COV_DISCIPLINED)} vs their {d['cov_within']}, convert captured segment to repeat purchases."
         return f"{d30}\n{d60}\n{d90}"
 
@@ -1618,64 +1728,89 @@ class PremiumDeterministicMarketIntelligenceEngine:
         vuln_level = "HIGH" if score > 70 else "MEDIUM" if score > 40 else "LOW"
         seg = d['dominant_segment']
         diverse_note = " (structurally diverse range)" if d['structural_diverse'] else ""
+        if d['cat_known']:
+            cat_sentence = (f"The largest inferred category, '{d['top_cat_label']}' (matched from title keywords), accounts for "
+                            f"{d['top_cat_pct']}% of the priced catalog with an HHI of {d['hhi_score']} ({d['hhi_interp']}). ")
+        else:
+            cat_sentence = "Categories could not be inferred from product titles, so category concentration is not assessed. "
         exec_summary = (
             f"{d['competitor_name']} operates with {d['products_with_pricing']} priced products averaging {usd(d['avg_price'])}, "
             f"with the {seg} tier dominant ({d[seg + '_pct']}% of priced products). "
-            f"The top category, '{d['top_cat']}', accounts for {d['top_cat_pct']}% of the priced catalog "
-            f"with an HHI of {d['hhi_score']} ({d['hhi_interp']}). "
+            f"{cat_sentence}"
             f"Price discipline is {d['cov_interp']}{diverse_note} (within-category CoV: {d['cov_within']}; "
             f"cross-category spread CoV: {d['cov']}). "
             f"Vulnerability Score: {score}/100 ({vuln_level})."
         )
         if pdv: exec_summary += f" Average prices have {price_delta_phrase(pdv['pct_change'])} since last scan."
 
-        if score > 70: exec_rec = f"Critical weaknesses. Review strategic insights for data-backed counter-moves."
-        elif score > 40: exec_rec = f"Notable vulnerabilities in specific areas. Review strategic insights."
-        else: exec_rec = f"Limited exploitable weakness. Compete on differentiation."
+        if score > 70: exec_rec = "Critical weaknesses. Review strategic insights for data-backed counter-moves."
+        elif score > 40: exec_rec = "Notable vulnerabilities in specific areas. Review strategic insights."
+        else: exec_rec = "Limited exploitable weakness. Compete on differentiation."
 
         out.append(self._mk("executive_summary", "Market Overview", exec_summary, exec_rec,
-                           "high" if score > 70 else "medium", wconf([(0.7, cs), (0.3, cc)]), ts, basis))
+                           "high" if score > 70 else "medium", wconf([(0.5, cs), (0.2, cd), (0.3, cc)]), ts, basis))
 
         # Stockout teaser (free only)
         if self.disappeared_products and self.tier == 'free':
             out.append(self._mk(TEASER_TYPE, "Stockout Signal Detected",
                 f"Detected {len(self.disappeared_products)} product(s) no longer listed — possible stockout or delisting.",
                 "Upgrade to Pro to see which products, last known prices, and targeted action plan.",
-                "medium", wconf([(0.5, (self.scan_diff.get('prev_count', 0)) / 60.0), (0.5, 1.0)]), ts, basis, tag=False))
+                "medium", wconf([(0.6, (self.scan_diff.get('prev_count', 0)) / 60.0), (0.4, cd)]), ts, basis, tag=False))
 
         # Product gap
         if d['largest_gap_size'] > 0:
             lower_title = self._title_near_price(d['largest_gap_from'])
             upper_title = self._title_near_price(d['largest_gap_to'])
             out.append(self._mk("product_gap", "Critical Price Gap Identified",
-                f"Significant whitespace between {usd(d['largest_gap_from'])} ('{lower_title}') and {usd(d['largest_gap_to'])} ('{upper_title}') — gap of {usd(d['largest_gap_size'])} ({d['largest_gap_ratio']}x avg price). No priced product in this range.",
-                f"Launch flagship product at {usd(launch_price)}, positioned between '{lower_title}' and '{upper_title}'. Base case ({int(BASE_MARGIN * 100)}% margin, {BASE_RUN_UNITS:,}-unit run) breaks even at {base_be:,} units.",
-                "high", wconf([(0.7, cs), (0.3, d['largest_gap_ratio'])]), ts, basis))
+                f"Significant whitespace between {self._sku_ref(lower_title, d['largest_gap_from'])} and {self._sku_ref(upper_title, d['largest_gap_to'])}: a {usd(d['largest_gap_size'])} gap ({d['largest_gap_ratio']}x their average price) with no priced product in that range.",
+                f"Consider a flagship product at {usd(launch_price)} (gap midpoint, {self._snap_rule(d)}). Modeled base case ({int(BASE_MARGIN * 100)}% margin assumption, {BASE_RUN_UNITS:,}-unit run) breaks even at {base_be:,} units.",
+                "high", self._conf_observed(d), ts, basis))
         else:
             out.append(self._mk("product_gap", "Dense Price Coverage — No Gap To Fill",
                 f"No exploitable gap: price ladder from {usd(d['min_price'])} to {usd(d['max_price'])} is continuous (largest jump under {int(PRICE_GAP_AVG_RATIO * 100)}% of {usd(d['avg_price'])} avg). Gap-filling strategy would fail.",
-                f"Don't chase a gap that isn't there. Compete on bundle value, subscription, or service wrap around {usd(d['median_price'])} median item.",
-                "medium", wconf([(1.0, cs)]), ts, basis))
+                f"Don't chase a gap that isn't there. Compete on bundle value, subscription, or service wrap around their {usd(d['median_price'])} median item.",
+                "medium", self._conf_observed(d), ts, basis))
 
-        # Category dominance
-        cat_phrase = f", such as '{d['top_cat_samples'][0]}'" if d['top_cat_samples'] else ""
-        if d['hhi_score'] > HHI_HIGH:
-            cat_rec = f"Dependence on '{d['top_cat']}' is the exposure. Build deeper '{d['top_cat']}' line and bundle kits around it."
-        elif d['hhi_score'] <= HHI_MODERATE:
-            cat_rec = "Catalog spread across categories — no concentrated weak point. Differentiate with depth in ONE category."
+        # Category dominance (title-keyword inference)
+        if d['cat_known']:
+            cat_phrase = f" (e.g. '{d['top_cat_samples'][0]}')" if d['top_cat_samples'] else ""
+            label = d['top_cat_label']
+            if d['hhi_score'] > HHI_HIGH:
+                cat_rec = f"Dependence on '{label}' is the exposure. Build a deeper '{label}' line and bundle kits around it."
+            elif d['hhi_score'] <= HHI_MODERATE:
+                cat_rec = "Catalog spread across categories — no concentrated weak point. Differentiate with depth in ONE category."
+            else:
+                cat_rec = f"Moderately concentrated around '{label}'. Contest that category with a focused line."
+            out.append(self._mk("category_dominance", "Category Concentration Risk",
+                f"Inferred from title keywords (not the store's own taxonomy), the catalog reads as {d['hhi_interp']} (HHI {d['hhi_score']}). The largest category, '{label}'{cat_phrase}, covers {d['top_cat_pct']}% of priced products ({d['top_cat_count']} of {d['products_with_pricing']}); {d['cat_coverage_pct']}% of priced products matched any category keyword.",
+                cat_rec, "high" if d['hhi_score'] > HHI_HIGH else "medium", self._conf_heuristic(d, d['cc']), ts,
+                self._hbasis(d, "categories inferred from title keywords")))
         else:
-            cat_rec = f"Moderately concentrated around '{d['top_cat']}'. Contest that category with focused line."
-        out.append(self._mk("category_dominance", "Category Concentration Risk",
-            f"Catalog is {d['hhi_interp']} (HHI {d['hhi_score']}). Top category '{d['top_cat']}'{cat_phrase} represents {d['top_cat_pct']}% of priced products ({d['top_cat_count']} of {d['products_with_pricing']}).",
-            cat_rec, "high" if d['hhi_score'] > HHI_HIGH else "medium", wconf([(0.6, cs), (0.4, cc)]), ts, basis))
+            out.append(self._mk("category_dominance", "Category Concentration Not Assessable",
+                "No priced product title matched a known category keyword, so category concentration could not be assessed (categories are inferred from titles, not the store's own taxonomy).",
+                "Don't base strategy on category risk from this scan; review their collections directly.",
+                "medium", round(min(0.30, self._conf_heuristic(d, 0.0)), 2), ts,
+                self._hbasis(d, "categories inferred from title keywords")))
 
-        # Promotional intensity
+        # Promotional intensity (title-keyword inference)
         low_promo = d['promo_pct'] < 10
-        out.append(self._mk("competitive_threat", "Promotional Intensity Analysis",
-            f"Promotional intensity at {d['promo_pct']}%, with {d['budget_promo_count']} promos in budget segment and {d['premium_promo_count']} in premium. {'Limited discounting indicates pricing confidence.' if low_promo else 'High promotional activity suggests inventory pressure or aggressive acquisition.'}",
-            f"Run targeted {int(FLASH_DISCOUNT * 100)}% flash campaign on mid-tier staples (~{usd(round(d['median_price'] * (1 - FLASH_DISCOUNT), 2))} vs median) to capture price-sensitive shoppers." if low_promo
-            else "Counter promotional blitz with value-added bundles rather than price cuts.",
-            "medium", wconf([(1.0, cs)]), ts, basis))
+        offer = self._flash_offer(d)
+        if d['promo_pct'] == 0:
+            promo_summary = ("No explicit promotional keywords (sale, % off, clearance, etc.) were detected in scanned titles. "
+                             "This reflects title text only; it does not rule out discounts applied in cart/checkout, banners, bundles, or email offers.")
+        else:
+            promo_summary = (f"Promotional keywords appear in {d['promo_pct']}% of scanned titles ({d['budget_promo_count']} in the budget segment, {d['premium_promo_count']} in premium). "
+                             f"{'Limited keyword-level discounting is consistent with pricing confidence.' if low_promo else 'Heavy promotional language suggests inventory pressure or aggressive acquisition.'} "
+                             "Title keywords only; checkout or banner promotions are not visible.")
+        if low_promo and offer:
+            promo_rec = f"Consider a short flash sale: your closest match to {offer['ref']} at {usd(offer['price'])} ({offer['pct']}% below their price; {self._snap_rule(d)})."
+        elif low_promo:
+            promo_rec = "Consider a short flash sale on a mid-priced staple to reach price-sensitive shoppers."
+        else:
+            promo_rec = "Counter promotional blitz with value-added bundles rather than price cuts."
+        out.append(self._mk("competitive_threat", "Promotional Intensity Analysis", promo_summary, promo_rec,
+            "medium", self._conf_heuristic(d, 0.5 if d['promo_pct'] == 0 else 0.8), ts,
+            self._hbasis(d, "promo detection uses title keywords only")))
 
         # Pricing warfare (dual-CoV)
         inconsistent = d['cov_within'] > COV_OPPORTUNISTIC
@@ -1683,9 +1818,9 @@ class PremiumDeterministicMarketIntelligenceEngine:
             f"Pricing discipline is {d['cov_interp']} (within-category CoV {d['cov_within']}). {self._dual_cov_text(d)[0].upper()}{self._dual_cov_text(d)[1:]} Price spread ranges from {usd(d['min_price'])} to {usd(d['max_price'])}.",
             f"Make predictability your edge: hold own within-category CoV under {COV_DISCIPLINED} vs their {d['cov_within']}." if inconsistent
             else "Study their pricing discipline as benchmark, use targeted promotions in peripheral categories.",
-            "high" if inconsistent else "medium", wconf([(1.0, cs)]), ts, basis))
+            "high" if inconsistent else "medium", wconf([(0.6, cs), (0.2, cd), (0.2, cc)]), ts, basis))
 
-        # Historical shift
+        # Historical shift (needs 2+ scans; confidence grows with scan count)
         if pdv and abs(pdv['pct_change']) >= PRICE_STABLE_THRESHOLD_PCT:
             rose = pdv['pct_change'] > 0
             overlap_share = pdv['overlap_n'] / max(pdv['latest_n'], 1)
@@ -1693,29 +1828,32 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 f"Since last scan, avg price has {price_delta_phrase(pdv['pct_change'])} (from {usd(pdv['prior_avg'])} to {usd(pdv['latest_avg'])}). On {pdv['overlap_n']} SKUs present in both scans, like-for-like change is {pdv['like_for_like_pct']}%.",
                 "Prices rose: position alternatives as smart value choice." if rose
                 else "Prices fell: emphasize superior quality and brand equity.",
-                "high", wconf([(0.4, cs), (0.6, overlap_share)]), ts, basis))
+                "high", wconf([(0.3, cs), (0.4, overlap_share), (0.3, cd)]), ts, basis))
         elif pdv:
             out.append(self._mk("market_timing", "Price Stability Confirmed",
                 f"Since last scan, avg price has {price_delta_phrase(pdv['pct_change'])} at {usd(pdv['latest_avg'])}, indicating confidence in margin structure.",
                 f"Use stability window to test own pricing in +/-{int(PRICE_TEST_BAND * 100)}% band on comparable products.",
-                "medium", wconf([(0.4, cs), (0.6, pdv['overlap_n'] / max(pdv['latest_n'], 1))]), ts, basis))
+                "medium", wconf([(0.3, cs), (0.4, pdv['overlap_n'] / max(pdv['latest_n'], 1)), (0.3, cd)]), ts, basis))
 
-        # Velocity & scarcity
+        # Velocity & scarcity (title-keyword inference)
         if d['velocity_pct'] > 0 or d['scarcity_pct'] > 0:
             vel_phrase = f", including {self._format_sample_titles(d['velocity_samples'])}" if d['velocity_samples'] else ""
-            anchor = d['velocity_samples'][0] if d['velocity_samples'] else (d['top_cat_samples'][0] if d['top_cat_samples'] else d['top_cat'])
+            anchor = f"'{d['velocity_samples'][0]}'" if d['velocity_samples'] else self._anchor_phrase(d)
+            alt_price = self._snap_price(d['median_price'] * PREMIUM_ALT_MULT, d)
             out.append(self._mk("competitive_threat", "Sales Velocity & Scarcity Signals",
-                f"Title analysis: {d['velocity_pct']}% carry bestseller/popularity tags{vel_phrase}, {d['scarcity_pct']}% show scarcity signals.",
-                f"Don't price-war items like '{anchor}'. Launch complementary cross-sell or premium alternative near {usd(round(d['median_price'] * PREMIUM_ALT_MULT, 2))} ({PREMIUM_ALT_MULT}x median).",
-                "high", wconf([(0.5, cs), (0.5, (d['velocity_count'] + d['scarcity_count']) / 10.0)]), ts, basis))
+                f"Keyword scan of titles: {d['velocity_pct']}% carry bestseller/popularity tags{vel_phrase}, {d['scarcity_pct']}% show scarcity wording. These are listing labels, not verified sales data.",
+                f"Don't price-war {anchor}. Consider a complementary cross-sell or a premium alternative near {usd(alt_price)} (about {PREMIUM_ALT_MULT}x their median; {self._snap_rule(d)}).",
+                "high", self._conf_heuristic(d, (d['velocity_count'] + d['scarcity_count']) / 10.0), ts,
+                self._hbasis(d, "title-keyword heuristic")))
 
-        # Freshness
+        # Freshness (title-keyword inference)
         if d['freshness_pct'] > 0:
             fresh_phrase = f", such as {self._format_sample_titles(d['freshness_samples'])}" if d['freshness_samples'] else ""
             out.append(self._mk("market_timing", "Assortment Freshness & Rapid Drops",
-                f"Actively pushing new inventory: {d['freshness_pct']}% tagged 'New In' or 'Just Dropped'{fresh_phrase}.",
-                "Counter not by matching speed, but by establishing 'evergreen' staple with lifetime guarantee.",
-                "medium", wconf([(0.5, cs), (0.5, d['freshness_count'] / 10.0)]), ts, basis))
+                f"Title keywords suggest active new-inventory pushes: {d['freshness_pct']}% tagged 'New In' or 'Just Dropped'{fresh_phrase}.",
+                "Counter not by matching speed, but by establishing an 'evergreen' staple with a lifetime guarantee.",
+                "medium", self._conf_heuristic(d, d['freshness_count'] / 10.0), ts,
+                self._hbasis(d, "title-keyword heuristic")))
 
         # Price architecture
         psych = d['psych_pct']
@@ -1730,8 +1868,8 @@ class PremiumDeterministicMarketIntelligenceEngine:
         else: shape = "distribution skews toward higher prices, average understates typical buy"
 
         out.append(self._mk("price_architecture", "Price Architecture & Psychological Pricing Deep Dive",
-            f"{d['competitor_name']}'s price ladder spans {usd(d['min_price'])} to {usd(d['max_price'])} ({usd(spread)} spread, {spread_x}x avg), anchored near {usd(d['p90_price'])} (90th percentile) and {usd(d['p10_price'])} (10th percentile). {psych}% end in charm ending (.99/.95/.97/.49/.90/.88), {d['round_pct']}% whole-dollar — {psych_word} use signals {position} positioning. With {usd(d['median_price'])} median vs {usd(d['avg_price'])} mean, {shape}. Dispersion: {self._dual_cov_text(d)}",
-            self._price_architecture_rec(d), "medium", wconf([(1.0, cs)]), ts, basis))
+            f"{d['competitor_name']}'s price ladder spans {usd(d['min_price'])} to {usd(d['max_price'])} ({usd(spread)} spread, {spread_x}x avg), anchored near {usd(d['p90_price'])} (90th percentile) and {usd(d['p10_price'])} (10th percentile). {psych}% end in a charm ending (.99/.95/.97/.49/.90/.88), {d['round_pct']}% are whole-dollar — {psych_word} use signals {position} positioning. With a {usd(d['median_price'])} median vs {usd(d['avg_price'])} mean, {shape}.",
+            self._price_architecture_rec(d), "medium", self._conf_observed(d), ts, basis))
 
         # Delta since last scan
         delta = self._delta_insight(d, ts, basis, deep)
@@ -1741,11 +1879,15 @@ class PremiumDeterministicMarketIntelligenceEngine:
         if paid:
             if self.disappeared_products:
                 shown = self.disappeared_products[:3]
-                titles_prices = "; ".join(f"'{p.get('title', 'Unnamed')}' (was {usd(p.get('current_price', 0))})" for p in shown)
+                def _lbl(p):
+                    t = str(p.get('title') or '').strip()
+                    return f"'{t}'" if t else "an untitled listing"
+                titles_prices = "; ".join(f"{_lbl(p)} (was {usd(p.get('current_price', 0))})" for p in shown)
+                kw_target = _lbl(shown[0]) if str(shown[0].get('title') or '').strip() else "the delisted items"
                 prev_count = self.scan_diff.get('prev_count', 0)
                 base_conf = wconf([(0.5, prev_count / 60.0), (0.5, d['n_scans'] / 3.0)])
                 oos_summary = f"{len(self.disappeared_products)} product(s) no longer listed, including: {titles_prices}. Signals stockout or deliberate delisting — narrow, time-sensitive window."
-                oos_rec = f"Launch targeted ad campaign within {ACTION_WINDOW} bidding on keywords tied to '{shown[0].get('title', 'missing product')}'."
+                oos_rec = f"Launch targeted ad campaign within {ACTION_WINDOW} bidding on keywords tied to {kw_target}."
                 oos_sev, oos_conf = "critical", base_conf
                 if d['coverage_low']:
                     oos_conf = min(round(base_conf * d['coverage_consistency'], 2), round(CONF_DIRECTIVE - 0.01, 2))
@@ -1770,33 +1912,34 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 "critical" if score > 70 else "high" if score > 40 else "medium",
                 wconf([(0.5, cs), (0.3, cd), (0.2, cc)]), ts, basis))
 
-            # Financial blueprint
+            # Financial blueprint (modeled estimate)
             if d['largest_gap_size'] > 0:
-                bp_summary = f"Detailed rollout plan to fill {usd(d['largest_gap_size'])} whitespace between {usd(d['largest_gap_from'])} and {usd(d['largest_gap_to'])}."
+                bp_summary = f"Modeled rollout plan to fill the {usd(d['largest_gap_size'])} whitespace between {usd(d['largest_gap_from'])} and {usd(d['largest_gap_to'])}. All figures are estimates from the stated assumptions, not forecasts."
             else:
-                anchor_line = self._anchor_label(d)
-                bp_summary = f"No exploitable gap — targets premium alternative to '{anchor_line}' to win on value."
+                bp_summary = f"No exploitable gap; models a premium alternative to {self._anchor_phrase(d)} to compete on value. All figures are estimates from the stated assumptions, not forecasts."
+            assumptions = (f"Assumptions: {int(BASE_MARGIN * 100)}% base margin, {BASE_RUN_UNITS:,}-unit run, launch cost F = {int(LAUNCH_COST_RATIO * 100)}% of run revenue "
+                           f"(a price-based model, not a measured cost).")
             if deep:
                 matrix = render_margin_matrix(sc)
-                bp_rec = f"Product: {launch_label}. Launch cost F = {usd(sc['launch_cost'])} ({int(LAUNCH_COST_RATIO * 100)}% of {BASE_RUN_UNITS:,}-unit revenue {usd(launch_price * BASE_RUN_UNITS)}).\n{matrix}\nProfit = units × price × margin - F. Days-to-execute: 30. Success KPI: reach break-even volume within 60 days."
+                bp_rec = f"Product: {launch_label}. Modeled launch cost F = {usd(sc['launch_cost'])} (run revenue {usd(launch_price * BASE_RUN_UNITS)}). {assumptions}\n{matrix}\nModeled profit = units × price × margin - F. Days-to-execute: 30. Success KPI: reach modeled break-even volume within 60 days."
             else:
-                bp_rec = f"Product: {launch_label}. Base case: {int(BASE_MARGIN * 100)}% margin, {BASE_RUN_UNITS:,}-unit run, launch cost F = {usd(sc['launch_cost'])}. Break-even: {base_be:,} units; profit at {BASE_RUN_UNITS:,} units: {usd(sc['base']['cells'][1]['profit'])}. Days-to-execute: 30. Assumptions: margin and run-size are industry defaults; launch cost F is a modeled price-based estimate, not a measured cost; break-even and profit are computed from these inputs. Upgrade to Pro+ for full margin × volume matrix."
-            out.append(self._mk("financial_blueprint", "Financial Execution Blueprint", bp_summary, bp_rec, "critical", wconf([(0.6, cs), (0.4, cd)]), ts, basis))
+                bp_rec = f"Product: {launch_label}. {assumptions} Modeled break-even: {base_be:,} units; modeled profit at {BASE_RUN_UNITS:,} units: {usd(sc['base']['cells'][1]['profit'])}. Days-to-execute: 30. Upgrade to Pro+ for the full margin × volume matrix."
+            out.append(self._mk("financial_blueprint", "Financial Execution Blueprint", bp_summary, bp_rec, "critical", self._conf_modeled(wconf([(0.6, cs), (0.4, cd)])), ts, basis))
 
             quick_wins = self._build_quick_wins(d)
             out.append(self._mk("quick_wins", "Quick Wins (Execute in 7 Days)",
                 "\n".join(f"- {w}" for w in quick_wins),
                 "Assign owner to each item today, review results at day 7 against next scan.",
-                "high", wconf([(0.7, cs), (0.3, cd)]), ts, basis))
+                "high", round(min(HEURISTIC_CONF_CAP, wconf([(0.7, cs), (0.3, cd)])), 2), ts, basis))
 
             out.append(self._mk("strategic_timeline", "Strategic Timeline (30-60-90 Day)",
                 self._build_timeline(d, base_be),
                 "Assign dedicated owner and check-in date to each milestone.",
-                "medium", wconf([(0.7, cs), (0.3, cd)]), ts, basis))
+                "medium", self._conf_modeled(wconf([(0.7, cs), (0.3, cd)])), ts, basis))
 
             cross_summary, cross_rec = self._cross_reference_text(d)
             out.append(self._mk("cross_reference", "Cross-Reference Strategic Analysis",
-                cross_summary, cross_rec, "high", wconf([(0.5, cs), (0.5, cc)]), ts, basis))
+                cross_summary, cross_rec, "high", round(min(HEURISTIC_CONF_CAP, wconf([(0.5, cs), (0.2, cd), (0.3, cc)])), 2), ts, basis))
 
             # Catalog contraction
             if self.contraction:
@@ -1843,7 +1986,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
                 out.append(self._mk("language_fingerprint", "Positioning Language Fingerprint",
                     f"Across {lf['n']} titles: technical {sh['technical']}%, emotional {sh['emotional']}%, minimalist {sh['minimalist']}% (titles ≤3 words). Title length avg {lf['mean_words']} words (median {lf['median_words']}, IQR {lf['p25']}-{lf['p75']}; {lf['long_pct']}% run 8+ words). Lexical diversity {lf['diversity']}. Inferred brand voice — {voice_line}.{tok_sentence}",
                     f"Least-occupied voice is {lf['gap_voice']} ({sh[lf['gap_voice']]}% of titles). Name line with {_VOICE_BLURB[lf['gap_voice']]} to own space they leave empty.{omit_rec}",
-                    "medium", lf['conf'], ts, basis))
+                    "medium", round(min(lf['conf'], HEURISTIC_CONF_CAP), 2), ts, basis))
 
             # Seasonality
             se = self._seasonality(d)
@@ -1886,11 +2029,11 @@ class PremiumDeterministicMarketIntelligenceEngine:
         # Executive dashboard (always index 0)
         critical_high = sum(1 for i in out if i.get('severity') in ('critical', 'high'))
         if d['largest_gap_size'] > 0:
-            opp_label = f"{usd(launch_price * BASE_RUN_UNITS)} Modeled Price-Gap Revenue ({BASE_RUN_UNITS:,}-unit run)"
+            opp_label = f"{usd(launch_price * BASE_RUN_UNITS)} Modeled Revenue Estimate ({BASE_RUN_UNITS:,} units at {usd(launch_price)}; assumption, not a forecast)"
         elif self.disappeared_products:
             pool = sum(_num(p.get('current_price')) for p in self.disappeared_products)
             unverified = " — unverified, coverage varied" if d['coverage_low'] else ""
-            opp_label = f"{usd(pool)} Stockout-Capture Pool (last known prices{unverified})"
+            opp_label = f"{usd(pool)} Stockout-Capture Pool (sum of last known prices, an upper bound{unverified})"
         else:
             opp_label = "$0.00 Immediate Gap Opportunity (compete on differentiation)"
         dash_rec = ("These three numbers summarize the full report. Start with highest-leverage insight."
@@ -1920,7 +2063,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
         lines = [f"{i + 1}. {probs[k] * 100:.0f}% — {scen[k][0]}" for i, k in enumerate(order)]
         summary = f"If you launch at {usd(launch_price)}, three modeled reactions (propensity-normalized, weights from observed behavior):\n" + "\n".join(lines)
         rec = f"Plan for most likely reaction first: {scen[order[0]][1]} Then cover #2: {scen[order[1]][1]}"
-        return self._mk("competitive_response", "Competitive Response Model", summary, rec, "medium", rm['conf'], ts, basis)
+        return self._mk("competitive_response", "Competitive Response Model", summary, rec, "medium", self._conf_modeled(rm['conf']), ts, basis)
 
     def _delta_insight(self, d, ts, basis, deep) -> Optional[Dict[str, Any]]:
         pdv = d['price_delta']
@@ -1956,7 +2099,7 @@ class PremiumDeterministicMarketIntelligenceEngine:
         move = abs(pdv['pct_change']) if pdv else 0.0
         sev = "high" if (move >= 5 or diff.get('removed_raw', 0) >= 5) else "medium"
         overlap = (pdv['overlap_n'] / max(pdv['latest_n'], 1)) if pdv else 0.3
-        conf = wconf([(0.6, overlap), (0.4, diff.get('prev_count', 0) / 30.0)])
+        conf = wconf([(0.4, overlap), (0.3, diff.get('prev_count', 0) / 30.0), (0.3, d['cd'])])
         summary = f"Since last scan of {d['competitor_name']}: " + "; ".join(parts) + "." + watch
         rec = "Review moves above before touching own pricing: act on gaps that opened, ignore noise below 0.5% avg drift."
         return self._mk("market_timing", "Watchlist Delta Since Last Scan", summary, rec, sev, conf, ts, basis)
@@ -2208,7 +2351,7 @@ class VeloraScraper:
             self.logger.info(f"[EMAIL] No watching users for {competitor_name}")
             return 0
         products_for_email = [
-            {"name": str(p.get("title", "Unnamed"))[:80], "price": f"${_num(p.get('current_price')):.2f}"}
+            {"name": (str(p.get("title") or "").strip() or "Untitled listing")[:80], "price": f"${_num(p.get('current_price')):.2f}"}
             for p in disappeared_products
         ]
         sent = 0
