@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -8,10 +8,6 @@ import 'package:timeago/timeago.dart' as timeago;
 import '../../../../core/config/app_colors.dart';
 import '../../../../core/widgets/premium_widgets.dart';
 
-// ═══════════════════════════════════════════════════════════
-// 📈 TREND ANALYSIS SCREEN
-// Displays price trends, charts, and AI-generated trend insights.
-// ═══════════════════════════════════════════════════════════
 class TrendAnalysisScreen extends ConsumerStatefulWidget {
   final String? competitorId;
   final String? competitorName;
@@ -29,15 +25,16 @@ class TrendAnalysisScreen extends ConsumerStatefulWidget {
 
 class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
   final SupabaseClient _supabase = Supabase.instance.client;
-  
+
   bool _isLoading = true;
   String? _error;
-  
+
   int _trendingUp = 0;
   int _trendingDown = 0;
   int _stable = 0;
-  
-  List<Map<String, dynamic>> _trendInsights = [];
+  int _scanCount = 0;
+
+  List<dynamic> _trendInsights = [];
 
   @override
   void initState() {
@@ -53,43 +50,124 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
     });
 
     try {
-      // ✅ FIX: Apply all filters (.eq) BEFORE ordering (.order)
-      PostgrestFilterBuilder query = _supabase
-          .from('ai_insights')
-          .select()
-          .eq('type', 'trend');
+      final rawInsights = (widget.competitorId != null &&
+              widget.competitorId!.isNotEmpty)
+          ? await _supabase
+              .from('ai_insights')
+              .select()
+              .eq('type', 'trend')
+              .eq('competitor_id', widget.competitorId!)
+              .order('created_at', ascending: false)
+              .limit(30)
+          : await _supabase
+              .from('ai_insights')
+              .select()
+              .eq('type', 'trend')
+              .order('created_at', ascending: false)
+              .limit(30);
 
-      if (widget.competitorId != null) {
-        query = query.eq('competitor_id', widget.competitorId!);
+      final insightsList = List<dynamic>.from(rawInsights);
+
+      int upCount = 0;
+      int downCount = 0;
+      int stableCount = 0;
+      int distinctScans = 0;
+      bool computedFromHistory = false;
+
+      if (widget.competitorId != null && widget.competitorId!.isNotEmpty) {
+        final rawHistory = await _supabase
+            .from('price_history')
+            .select('product_url, product_title, price, recorded_at')
+            .eq('competitor_id', widget.competitorId!)
+            .order('recorded_at', ascending: false)
+            .limit(4000);
+
+        final historyRows = List<dynamic>.from(rawHistory);
+
+        if (historyRows.isNotEmpty) {
+          final byTimestamp = <String, Map<String, double>>{};
+          for (final rawRow in historyRows) {
+            final row = Map<String, dynamic>.from(rawRow as Map);
+            final ts = row['recorded_at']?.toString() ?? '';
+            final rawUrl = row['product_url']?.toString().trim() ?? '';
+            final rawTitle = row['product_title']?.toString().trim() ?? '';
+            final key = rawUrl.isNotEmpty
+                ? rawUrl.toLowerCase()
+                : rawTitle.toLowerCase();
+            final priceVal = (row['price'] as num?)?.toDouble();
+
+            if (ts.isEmpty || key.isEmpty || priceVal == null || priceVal <= 0) {
+              continue;
+            }
+            byTimestamp.putIfAbsent(ts, () => <String, double>{})[key] =
+                priceVal;
+          }
+
+          final sortedTimestamps = byTimestamp.keys.toList()
+            ..sort((a, b) => b.compareTo(a));
+          distinctScans = sortedTimestamps.length;
+
+          if (sortedTimestamps.length >= 2) {
+            final latestMap = byTimestamp[sortedTimestamps[0]]!;
+            final previousMap = byTimestamp[sortedTimestamps[1]]!;
+
+            for (final entry in latestMap.entries) {
+              if (!previousMap.containsKey(entry.key)) continue;
+              final currPrice = entry.value;
+              final prevPrice = previousMap[entry.key]!;
+              if (prevPrice <= 0) continue;
+
+              final pctDiff = ((currPrice - prevPrice) / prevPrice) * 100.0;
+              if (pctDiff > 0.25) {
+                upCount++;
+              } else if (pctDiff < -0.25) {
+                downCount++;
+              } else {
+                stableCount++;
+              }
+            }
+
+            if ((upCount + downCount + stableCount) > 0) {
+              computedFromHistory = true;
+            }
+          } else if (sortedTimestamps.length == 1) {
+            stableCount = byTimestamp[sortedTimestamps[0]]!.length;
+            if (stableCount > 0) {
+              computedFromHistory = true;
+            }
+          }
+        }
       }
 
-      final response = await query
-          .order('created_at', ascending: false)
-          .limit(20);
+      if (!computedFromHistory && insightsList.isNotEmpty) {
+        for (final rawItem in insightsList) {
+          final item = Map<String, dynamic>.from(rawItem as Map);
+          final title = item['title']?.toString().toLowerCase() ?? '';
+          final summary = item['summary']?.toString().toLowerCase() ?? '';
+          if (title.contains('increasing') ||
+              title.contains('up') ||
+              summary.contains('increased') ||
+              summary.contains('rose')) {
+            upCount++;
+          } else if (title.contains('decreasing') ||
+              title.contains('down') ||
+              title.contains('drop') ||
+              summary.contains('decreased') ||
+              summary.contains('fell')) {
+            downCount++;
+          } else {
+            stableCount++;
+          }
+        }
+      }
 
       if (mounted) {
         setState(() {
-          _trendInsights = List<Map<String, dynamic>>.from(response ?? []);
-          
-          // Calculate summary based on insights titles/summaries
-          _trendingUp = _trendInsights.where((i) => 
-            (i['title']?.toString().toLowerCase().contains('increasing') ?? false) || 
-            (i['title']?.toString().toLowerCase().contains('up') ?? false)
-          ).length;
-          
-          _trendingDown = _trendInsights.where((i) => 
-            (i['title']?.toString().toLowerCase().contains('decreasing') ?? false) || 
-            (i['title']?.toString().toLowerCase().contains('down') ?? false)
-          ).length;
-          
-          _stable = _trendInsights.where((i) => 
-            (i['title']?.toString().toLowerCase().contains('stable') ?? false)
-          ).length;
-          
-          if (_trendingUp == 0 && _trendingDown == 0 && _stable == 0 && _trendInsights.isNotEmpty) {
-            _stable = _trendInsights.length; 
-          }
-
+          _trendInsights = insightsList;
+          _trendingUp = upCount;
+          _trendingDown = downCount;
+          _stable = stableCount;
+          _scanCount = distinctScans;
           _isLoading = false;
         });
       }
@@ -116,7 +194,8 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
               expandedHeight: 120,
               floating: false,
               pinned: true,
-              backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+              backgroundColor:
+                  isDark ? AppColors.darkSurface : AppColors.lightSurface,
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back_ios_new_rounded),
                 onPressed: () => Navigator.pop(context),
@@ -152,7 +231,6 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
                 ),
               ],
             ),
-
             if (_isLoading)
               const SliverFillRemaining(
                 child: Center(child: CircularProgressIndicator()),
@@ -170,18 +248,20 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
                       up: _trendingUp,
                       down: _trendingDown,
                       stable: _stable,
-                    ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),
-                    
+                    )
+                        .animate()
+                        .fadeIn(duration: 400.ms)
+                        .slideY(begin: 0.1, end: 0),
                     const SizedBox(height: 24),
-
                     _TrendChartWidget(
                       up: _trendingUp,
                       down: _trendingDown,
                       stable: _stable,
-                    ).animate().fadeIn(duration: 400.ms, delay: 100.ms).slideY(begin: 0.1, end: 0),
-                    
+                    )
+                        .animate()
+                        .fadeIn(duration: 400.ms, delay: 100.ms)
+                        .slideY(begin: 0.1, end: 0),
                     const SizedBox(height: 24),
-
                     Row(
                       children: [
                         Container(
@@ -190,30 +270,36 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
                             gradient: AppColors.primaryGradient,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 18),
+                          child: const Icon(Icons.auto_awesome_rounded,
+                              color: Colors.white, size: 18),
                         ),
                         const SizedBox(width: 12),
                         Text(
                           'AI Trend Insights',
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
-
                     if (_trendInsights.isEmpty)
-                      _EmptyTrendState().animate().fadeIn(duration: 400.ms, delay: 200.ms)
+                      _EmptyTrendState(hasHistory: _scanCount >= 2)
+                          .animate()
+                          .fadeIn(duration: 400.ms, delay: 200.ms)
                     else
-                      ..._trendInsights.map((insight) => Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: _TrendInsightCard(insight: insight)
-                                .animate()
-                                .fadeIn(duration: 400.ms)
-                                .slideY(begin: 0.1, end: 0),
-                          )),
-                    
+                      ..._trendInsights.map((rawInsight) {
+                        final insight =
+                            Map<String, dynamic>.from(rawInsight as Map);
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: _TrendInsightCard(insight: insight)
+                              .animate()
+                              .fadeIn(duration: 400.ms)
+                              .slideY(begin: 0.1, end: 0),
+                        );
+                      }),
                     const SizedBox(height: 40),
                   ]),
                 ),
@@ -225,15 +311,13 @@ class _TrendAnalysisScreenState extends ConsumerState<TrendAnalysisScreen> {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 📊 TREND SUMMARY CARDS
-// ═══════════════════════════════════════════════════════════
 class _TrendSummaryCards extends StatelessWidget {
   final int up;
   final int down;
   final int stable;
 
-  const _TrendSummaryCards({required this.up, required this.down, required this.stable});
+  const _TrendSummaryCards(
+      {required this.up, required this.down, required this.stable});
 
   @override
   Widget build(BuildContext context) {
@@ -316,15 +400,13 @@ class _MiniStatCard extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 📈 TREND CHART WIDGET
-// ═══════════════════════════════════════════════════════════
 class _TrendChartWidget extends StatelessWidget {
   final int up;
   final int down;
   final int stable;
 
-  const _TrendChartWidget({required this.up, required this.down, required this.stable});
+  const _TrendChartWidget(
+      {required this.up, required this.down, required this.stable});
 
   @override
   Widget build(BuildContext context) {
@@ -339,7 +421,8 @@ class _TrendChartWidget extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.show_chart_rounded, color: AppColors.info, size: 20),
+              const Icon(Icons.show_chart_rounded,
+                  color: AppColors.info, size: 20),
               const SizedBox(width: 8),
               Text(
                 'Price Stability Distribution',
@@ -356,7 +439,10 @@ class _TrendChartWidget extends StatelessWidget {
                 ? Center(
                     child: Text(
                       'Run a scan to generate trend data',
-                      style: TextStyle(color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
+                      style: TextStyle(
+                          color: isDark
+                              ? AppColors.darkSecondary
+                              : AppColors.lightSecondary),
                     ),
                   )
                 : PieChart(
@@ -364,27 +450,39 @@ class _TrendChartWidget extends StatelessWidget {
                       sectionsSpace: 2,
                       centerSpaceRadius: 40,
                       sections: [
-                        PieChartSectionData(
-                          value: up.toDouble(),
-                          title: '$up',
-                          color: AppColors.danger,
-                          radius: 50,
-                          titleStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
-                        ),
-                        PieChartSectionData(
-                          value: down.toDouble(),
-                          title: '$down',
-                          color: AppColors.success,
-                          radius: 50,
-                          titleStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
-                        ),
-                        PieChartSectionData(
-                          value: stable.toDouble(),
-                          title: '$stable',
-                          color: AppColors.info,
-                          radius: 50,
-                          titleStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
-                        ),
+                        if (up > 0)
+                          PieChartSectionData(
+                            value: up.toDouble(),
+                            title: '$up',
+                            color: AppColors.danger,
+                            radius: 50,
+                            titleStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white),
+                          ),
+                        if (down > 0)
+                          PieChartSectionData(
+                            value: down.toDouble(),
+                            title: '$down',
+                            color: AppColors.success,
+                            radius: 50,
+                            titleStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white),
+                          ),
+                        if (stable > 0)
+                          PieChartSectionData(
+                            value: stable.toDouble(),
+                            title: '$stable',
+                            color: AppColors.info,
+                            radius: 50,
+                            titleStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white),
+                          ),
                       ],
                     ),
                   ),
@@ -419,7 +517,8 @@ class _ChartLegend extends StatelessWidget {
         Container(
           width: 12,
           height: 12,
-          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+          decoration: BoxDecoration(
+              color: color, borderRadius: BorderRadius.circular(3)),
         ),
         const SizedBox(width: 6),
         Text(
@@ -435,9 +534,6 @@ class _ChartLegend extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 💎 TREND INSIGHT CARD
-// ═══════════════════════════════════════════════════════════
 class _TrendInsightCard extends StatelessWidget {
   final Map<String, dynamic> insight;
   const _TrendInsightCard({required this.insight});
@@ -446,13 +542,20 @@ class _TrendInsightCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final severity = (insight['severity'] ?? 'medium').toString().toLowerCase();
-    
+
     Color severityColor;
     switch (severity) {
-      case 'critical': severityColor = AppColors.danger; break;
-      case 'high': severityColor = AppColors.warning; break;
-      case 'low': severityColor = AppColors.success; break;
-      default: severityColor = AppColors.info;
+      case 'critical':
+        severityColor = AppColors.danger;
+        break;
+      case 'high':
+        severityColor = AppColors.warning;
+        break;
+      case 'low':
+        severityColor = AppColors.success;
+        break;
+      default:
+        severityColor = AppColors.info;
     }
 
     return GlassCard(
@@ -470,7 +573,8 @@ class _TrendInsightCard extends StatelessWidget {
                   color: severityColor.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(Icons.trending_up_rounded, color: severityColor, size: 20),
+                child: Icon(Icons.trending_up_rounded,
+                    color: severityColor, size: 20),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -478,14 +582,15 @@ class _TrendInsightCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      insight['title'] ?? 'Trend Insight',
+                      insight['title']?.toString() ?? 'Trend Insight',
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                     ),
                     const SizedBox(height: 4),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
                         color: severityColor.withOpacity(0.1),
                         borderRadius: BorderRadius.circular(12),
@@ -507,14 +612,15 @@ class _TrendInsightCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            insight['summary'] ?? '',
+            insight['summary']?.toString() ?? '',
             style: TextStyle(
               fontSize: 14,
               height: 1.5,
               color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
             ),
           ),
-          if (insight['ai_recommendation'] != null && (insight['ai_recommendation'] as String).isNotEmpty) ...[
+          if (insight['ai_recommendation'] != null &&
+              insight['ai_recommendation'].toString().isNotEmpty) ...[
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
@@ -526,15 +632,18 @@ class _TrendInsightCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.lightbulb_outline_rounded, color: AppColors.info, size: 18),
+                  const Icon(Icons.lightbulb_outline_rounded,
+                      color: AppColors.info, size: 18),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      insight['ai_recommendation'],
+                      insight['ai_recommendation'].toString(),
                       style: TextStyle(
                         fontSize: 13,
                         height: 1.5,
-                        color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
+                        color: isDark
+                            ? AppColors.darkPrimary
+                            : AppColors.lightPrimary,
                       ),
                     ),
                   ),
@@ -546,13 +655,17 @@ class _TrendInsightCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              const Icon(Icons.access_time_rounded, size: 14, color: Colors.grey),
+              const Icon(Icons.access_time_rounded,
+                  size: 14, color: Colors.grey),
               const SizedBox(width: 4),
               Text(
-                insight['created_at'] != null 
-                    ? timeago.format(DateTime.parse(insight['created_at'])) 
+                insight['created_at'] != null
+                    ? timeago.format(DateTime.parse(insight['created_at'].toString()))
                     : 'Recently',
-                style: const TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.w500),
+                style: const TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey,
+                    fontWeight: FontWeight.w500),
               ),
             ],
           ),
@@ -562,10 +675,10 @@ class _TrendInsightCard extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// 🕳️ EMPTY STATE
-// ═══════════════════════════════════════════════════════════
 class _EmptyTrendState extends StatelessWidget {
+  final bool hasHistory;
+  const _EmptyTrendState({required this.hasHistory});
+
   @override
   Widget build(BuildContext context) {
     return GlassCard(
@@ -579,17 +692,25 @@ class _EmptyTrendState extends StatelessWidget {
               color: AppColors.info.withOpacity(0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.show_chart_rounded, color: AppColors.info, size: 40),
+            child: const Icon(Icons.show_chart_rounded,
+                color: AppColors.info, size: 40),
           ),
           const SizedBox(height: 20),
           Text(
-            'Building Trend History...',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            hasHistory
+                ? 'Prices Are Stable Across Scans'
+                : 'Building Trend History...',
+            style: Theme.of(context)
+                .textTheme
+                .titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
           Text(
-            'Trend analysis requires at least 2 scans of the same competitor to detect price changes. Run another scan to start seeing trends!',
+            hasHistory
+                ? 'Scan history is active with no significant price jumps or drops detected between the latest scans.'
+                : 'Trend analysis requires at least 2 scans of the same competitor to detect price changes. Run another scan to start seeing trends!',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Colors.grey.shade600,
                   height: 1.5,
@@ -602,9 +723,6 @@ class _EmptyTrendState extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// ⚠️ ERROR STATE
-// ═══════════════════════════════════════════════════════════
 class _ErrorState extends StatelessWidget {
   final String error;
   final VoidCallback onRetry;
@@ -618,14 +736,20 @@ class _ErrorState extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.cloud_off_rounded, color: AppColors.danger, size: 48),
+            const Icon(Icons.cloud_off_rounded,
+                color: AppColors.danger, size: 48),
             const SizedBox(height: 16),
             Text(
               'Failed to load trend data',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(context)
+                  .textTheme
+                  .titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
-            Text(error, textAlign: TextAlign.center, style: TextStyle(color: Colors.grey.shade600)),
+            Text(error,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey.shade600)),
             const SizedBox(height: 24),
             GradientButton(
               text: 'Try Again',
