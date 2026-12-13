@@ -20,7 +20,7 @@ final insightsRepositoryProvider = Provider<InsightsRepository>((ref) {
 /// This single change activates all the tier-gating logic we built into
 /// `AIInsight.isVisibleForTier(userTier)`:
 ///   - Free users see common insights + the stockout teaser.
-///   - Pro / Pro Plus / Enterprise users see every Pro-only insight
+///   - Pro users see every Pro-only insight
 ///     (quick_wins, financial_blueprint, vulnerability_analysis, etc.)
 ///     and do NOT see the Free-only teaser.
 ///

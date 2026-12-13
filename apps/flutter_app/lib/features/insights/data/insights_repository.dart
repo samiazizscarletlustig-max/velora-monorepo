@@ -43,7 +43,7 @@ class AIInsight {
   // 🆕 TIER GATING HELPERS
   // ═══════════════════════════════════════════════════════════
 
-  /// Insight types that are ONLY visible to Pro / Pro Plus / Enterprise users.
+  /// Insight types that are ONLY visible to Pro users.
   /// Free users should NOT see these (they are the Pro upsell).
   static const Set<String> _proOnlyTypes = {
     'out_of_stock_signal',
@@ -65,7 +65,7 @@ class AIInsight {
   bool isVisibleForTier(String userTier) {
     final tier = userTier.toLowerCase();
     final isPro =
-        tier == 'pro' || tier == 'pro_plus' || tier == 'enterprise';
+        tier == 'pro';
 
     if (isFreeTeaser) {
       // Teaser only for Free users — hides once they upgrade.
@@ -125,7 +125,7 @@ class InsightsRepository {
   // 🆕 USER TIER
   // ═══════════════════════════════════════════════════════════
 
-  /// Returns the currently logged-in user's tier ('free' | 'pro' | 'pro_plus' | 'enterprise').
+  /// Returns the currently logged-in user's tier ('free' | 'pro').
   /// Falls back to 'free' if anything goes wrong — so Free users never accidentally
   /// see Pro-only content because of a DB failure.
   Future<String> getCurrentUserTier() async {
@@ -190,7 +190,7 @@ class InsightsRepository {
   /// 🆕 MAIN METHOD: Returns only the insights the current user is allowed
   /// to see based on their subscription tier.
   ///
-  /// - Pro / Pro Plus / Enterprise users see every Pro-only insight and all
+  /// - Pro users see every Pro-only insight and all
   ///   common insights; the Free-only teaser is filtered out.
   /// - Free users see common insights + the Free teaser; Pro-only insights
   ///   are filtered out.

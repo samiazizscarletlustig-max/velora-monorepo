@@ -9,8 +9,6 @@ class TierProvider extends ChangeNotifier {
   bool get loading => _loading;
   bool get isFree => _tier == 'free';
   bool get isPro => _tier == 'pro';
-  bool get isProPlus => _tier == 'pro_plus';
-  bool get isEnterprise => _tier == 'enterprise';
 
   int get maxCompetitors => TierRepository.getMaxCompetitors(_tier);
 

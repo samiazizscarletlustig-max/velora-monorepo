@@ -1,4 +1,4 @@
-import 'dart:ui';
+﻿import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../data/tier_repository.dart';
@@ -6,19 +6,15 @@ import '../data/tier_repository.dart';
 class BillingScreen extends StatelessWidget {
   const BillingScreen({super.key});
 
-  // ═══════════════════════════════════════════════════════════
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   // LEMON SQUEEZY CHECKOUT LINKS
-  // Pro   = LIVE  (real link pasted below)
-  // Pro+  = pending (placeholder until we add that product)
+  // Pro = LIVE (real link pasted below)
   //
   // Where to find them:
-  // Lemon Squeezy → Store → Products → Velora Pro → Share → Copy link
-  // ═══════════════════════════════════════════════════════════
+  // Lemon Squeezy â†’ Store â†’ Products â†’ Velora Pro â†’ Share â†’ Copy link
+  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
   static const String proCheckoutUrl =
       'https://velora-hq.lemonsqueezy.com/checkout/buy/8a124f44-1375-4fca-bc07-a76d9b6229c8';
-
-  static const String proPlusCheckoutUrl =
-      'https://yourstore.lemonsqueezy.com/checkout/buy/proplus-id';
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +22,7 @@ class BillingScreen extends StatelessWidget {
       backgroundColor: const Color(0xFF0A0E1A),
       appBar: AppBar(
         backgroundColor: const Color(0xFF0A0E1A),
-        title: const Text('Plans & Pricing / الخطط والأسعار'),
+        title: const Text('Plans & Pricing / Ø§Ù„Ø®Ø·Ø· ÙˆØ§Ù„Ø£Ø³Ø¹Ø§Ø±'),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1, color: Color(0xFF222938)),
@@ -42,7 +38,7 @@ class BillingScreen extends StatelessWidget {
             child: Column(
               children: [
                 const Text(
-                  'Unlock Your Competitive Edge\nافتح آفاقك التنافسية',
+                  'Unlock Your Competitive Edge\nØ§ÙØªØ­ Ø¢ÙØ§Ù‚Ùƒ Ø§Ù„ØªÙ†Ø§ÙØ³ÙŠØ©',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 36,
@@ -53,13 +49,13 @@ class BillingScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Your current plan: ${currentTier.toUpperCase()}\nخططتك الحالية',
+                  'Your current plan: ${currentTier.toUpperCase()}\nØ®Ø·Ø·ØªÙƒ Ø§Ù„Ø­Ø§Ù„ÙŠØ©',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 16, color: Colors.white54),
                 ),
                 const SizedBox(height: 64),
 
-                // ═══ 4 plan cards ═══
+                // â•â•â• 2 plan cards â•â•â•
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -67,7 +63,7 @@ class BillingScreen extends StatelessWidget {
                     Expanded(
                       child: _PricingCard(
                         title: 'Free',
-                        titleAr: 'مجاني',
+                        titleAr: 'Ù…Ø¬Ø§Ù†ÙŠ',
                         price: '\$0',
                         subtitle: 'Perfect to start',
                         features: const [
@@ -90,7 +86,7 @@ class BillingScreen extends StatelessWidget {
                         offset: const Offset(0, -12),
                         child: _PricingCard(
                           title: 'Pro',
-                          titleAr: 'احترافي',
+                          titleAr: 'Ø§Ø­ØªØ±Ø§ÙÙŠ',
                           price: '\$49',
                           period: '/mo',
                           subtitle: 'For growing brands',
@@ -112,51 +108,6 @@ class BillingScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 20),
-                    Expanded(
-                      child: _PricingCard(
-                        title: 'Pro Plus',
-                        titleAr: 'متقدم',
-                        price: '\$99',
-                        period: '/mo',
-                        subtitle: 'For serious teams',
-                        features: const [
-                          '25 Competitors',
-                          'Scan every 3 hours',
-                          'Price History Tracking',
-                          'Trend Comparison (30/90 days)',
-                          'PDF Report Export',
-                          'Email Alerts (Critical changes)',
-                        ],
-                        buttonText: currentTier == 'pro_plus'
-                            ? 'Current Plan'
-                            : 'Upgrade',
-                        isPopular: false,
-                        isCurrent: currentTier == 'pro_plus',
-                        checkoutUrl: proPlusCheckoutUrl,
-                      ),
-                    ),
-                    const SizedBox(width: 20),
-                    Expanded(
-                      child: _PricingCard(
-                        title: 'Enterprise',
-                        titleAr: 'مؤسسي',
-                        price: '\$199',
-                        period: '/mo',
-                        subtitle: 'For agencies & corps',
-                        features: const [
-                          'Unlimited Competitors',
-                          'Scan every 1 hour',
-                          'API Access',
-                          'White-label Reports',
-                          'Custom AI Models',
-                          'Dedicated Account Manager',
-                        ],
-                        buttonText: 'Contact Sales',
-                        isPopular: false,
-                        isCurrent: currentTier == 'enterprise',
-                        isContact: true,
-                      ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 64),
@@ -186,7 +137,7 @@ class BillingScreen extends StatelessWidget {
               border: Border(bottom: BorderSide(color: Color(0xFF222938))),
             ),
             child: const Text(
-              'Feature Comparison / مقارنة الميزات',
+              'Feature Comparison / Ù…Ù‚Ø§Ø±Ù†Ø© Ø§Ù„Ù…ÙŠØ²Ø§Øª',
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
@@ -206,25 +157,18 @@ class BillingScreen extends StatelessWidget {
                 DataColumn(label: Text('Feature')),
                 DataColumn(label: Text('Free')),
                 DataColumn(label: Text('Pro')),
-                DataColumn(label: Text('Pro Plus')),
-                DataColumn(label: Text('Enterprise')),
               ],
               rows: [
-                _buildTableRow('Competitors', '3', '10', '25', '∞'),
-                _buildTableRow('Scan Frequency', '24h', '6h', '3h', '1h'),
-                _buildTableRow(
-                    'Strategic Insights', '6', '12', '12 + Trends', 'Custom'),
-                _buildTableRow(
-                    'Executive Summary', '✅', '✅', '✅', '✅'),
-                _buildTableRow(
-                    'Scorecard & Quick Wins', '❌', '✅', '✅', '✅'),
-                _buildTableRow('Price History', '❌', '❌', '✅', '✅'),
-                _buildTableRow('PDF Export', '❌', '❌', '✅', '✅'),
-                _buildTableRow(
-                    'Email Alerts', '❌', '', '✅', '✅ + Slack'),
-                _buildTableRow('API Access', '❌', '❌', '❌', '✅'),
-                _buildTableRow(
-                    'Support', 'Community', 'Email 48h', 'Priority 24h', 'Dedicated'),
+                _buildTableRow('Competitors', '3', '10'),
+                _buildTableRow('Scan Frequency', '24h', '6h'),
+                _buildTableRow('Strategic Insights', '6', '12'),
+                _buildTableRow('Executive Summary', 'Yes', 'Yes'),
+                _buildTableRow('Scorecard & Quick Wins', 'No', 'Yes'),
+                _buildTableRow('Price History', 'No', 'Yes'),
+                _buildTableRow('PDF Export', 'No', 'Yes'),
+                _buildTableRow('Email Alerts', 'No', 'Yes'),
+                _buildTableRow('API Access', 'No', 'No'),
+                _buildTableRow('Support', 'Community', 'Email 48h'),
               ],
             ),
           ),
@@ -237,8 +181,6 @@ class BillingScreen extends StatelessWidget {
     String feature,
     String free,
     String pro,
-    String proPlus,
-    String enterprise,
   ) {
     return DataRow(
       cells: [
@@ -250,8 +192,6 @@ class BillingScreen extends StatelessWidget {
         ),
         DataCell(Text(free)),
         DataCell(Text(pro)),
-        DataCell(Text(proPlus)),
-        DataCell(Text(enterprise)),
       ],
     );
   }
@@ -267,7 +207,6 @@ class _PricingCard extends StatelessWidget {
   final String buttonText;
   final bool isPopular;
   final bool isCurrent;
-  final bool isContact;
   final String? checkoutUrl;
 
   const _PricingCard({
@@ -280,26 +219,11 @@ class _PricingCard extends StatelessWidget {
     required this.buttonText,
     required this.isPopular,
     required this.isCurrent,
-    this.isContact = false,
     this.checkoutUrl,
   });
 
   Future<void> _handleClick(BuildContext context) async {
     if (isCurrent) return;
-
-    if (isContact) {
-      final uri = Uri.parse(
-        'mailto:hello@velora.app?subject=Enterprise%20Inquiry',
-      );
-
-      try {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } catch (e) {
-        _showMessage(context, 'Could not open email app.');
-      }
-
-      return;
-    }
 
     final url = checkoutUrl;
 

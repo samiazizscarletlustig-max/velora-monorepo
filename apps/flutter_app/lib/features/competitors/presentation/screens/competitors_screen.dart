@@ -19,7 +19,7 @@ import '../providers/competitors_providers.dart';
 // ============================================================
 // COMPETITORS SCREEN - AI PREMIUM EDITION (TIER-AWARE)
 // - Core fix preserved: copy the list before sorting
-// - Tier gate: Free=3 / Pro=10 / ProPlus=25 / Enterprise=unlimited
+// - Tier gate: Free=3 / Pro=10
 // ============================================================
 class CompetitorsScreen extends ConsumerStatefulWidget {
   const CompetitorsScreen({super.key});
@@ -65,12 +65,14 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     if (!mounted) return;
 
     if (currentCount >= max) {
-      UpgradeDialog.show(
-        context,
-        reason:
-            "You've reached the $max-competitor limit on your ${tier.toUpperCase()} plan. Upgrade to track more competitors with faster scan intervals.",
-        targetTier: tier == 'free' ? 'pro' : 'pro_plus',
-      );
+      if (tier == 'free') {
+        UpgradeDialog.show(
+          context,
+          reason:
+              "You've reached the $max-competitor limit on your ${tier.toUpperCase()} plan. Upgrade to track more competitors with faster scan intervals.",
+          targetTier: 'pro',
+        );
+      }
       return;
     }
 

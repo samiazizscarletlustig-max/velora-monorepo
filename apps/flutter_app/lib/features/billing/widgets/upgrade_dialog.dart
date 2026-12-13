@@ -5,8 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 class UpgradeDialog {
   static Future<bool?> show(
     BuildContext context, {
-    required String reason, // مثل: "You've reached the 3-competitor limit"
-    String? targetTier, // 'pro' | 'pro_plus' | null (يعرض جميع الخطط)
+    required String reason, // e.g. "You've reached the 3-competitor limit"
+    String? targetTier, // 'pro' | null
   }) {
     return showDialog<bool>(
       context: context,
@@ -90,7 +90,7 @@ class _UpgradeDialogContent extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 28),
-                // ✅ زر Pro فقط (بدون Pro Plus)
+                // Pro plan button
                 SizedBox(
                   width: double.infinity,
                   child: _PlanButton(

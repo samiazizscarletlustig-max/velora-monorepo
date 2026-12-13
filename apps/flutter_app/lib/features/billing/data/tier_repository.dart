@@ -1,4 +1,4 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
+﻿import 'package:supabase_flutter/supabase_flutter.dart';
 
 class TierRepository {
   /// قراءة خطة المستخدم الحالي
@@ -24,10 +24,6 @@ class TierRepository {
     switch (tier) {
       case 'pro':
         return 10;
-      case 'pro_plus':
-        return 25;
-      case 'enterprise':
-        return 9999;
       default:
         return 3;
     }
