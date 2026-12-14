@@ -95,7 +95,7 @@ class _UpgradeDialogContent extends StatelessWidget {
                   width: double.infinity,
                   child: _PlanButton(
                     title: 'Pro',
-                    price: '\$29/mo',
+                    price: '\$49/mo',
                     highlight: targetTier == 'pro' || targetTier == null,
                     onTap: () => _openCheckout(
                       context,
