@@ -514,64 +514,122 @@ class _ScreenHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isMobile = MediaQuery.of(context).size.width < 600;
+
+    final subtitleText = Text(
+      'Monitor & analyze your market rivals',
+      style: TextStyle(
+        fontSize: isMobile ? 13 : 14,
+        color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+      ),
+    );
+
+    final addButton = GradientButton(
+      text: 'Add Competitor',
+      icon: Icons.add_rounded,
+      height: isMobile ? 52 : 46,
+      onPressed: onAdd,
+    );
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(32, 48, 32, 24),
+      padding: isMobile
+          ? const EdgeInsets.fromLTRB(20, 32, 20, 16)
+          : const EdgeInsets.fromLTRB(32, 48, 32, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Expanded(
-              child: Row(children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    gradient: AppColors.primaryGradient,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.darkAccent.withOpacity(0.3),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(Icons.storefront_rounded,
-                      color: Colors.white, size: 22),
+          if (isMobile) ...[
+            Row(children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  gradient: AppColors.primaryGradient,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.darkAccent.withOpacity(0.3),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 14),
-                Column(
+                child: const Icon(Icons.storefront_rounded,
+                    color: Colors.white, size: 22),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Competitors',
                       style: TextStyle(
-                        fontSize: 28,
+                        fontSize: 24,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: -0.8,
-                        color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
+                        letterSpacing: -0.6,
+                        color: isDark
+                            ? AppColors.darkPrimary
+                            : AppColors.lightPrimary,
                       ),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      'Monitor & analyze your market rivals',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                      ),
-                    ),
+                    subtitleText,
                     const SizedBox(height: 8),
                     _PlanUsageChip(count: competitorCount),
                   ],
                 ),
-              ]),
-            ),
-            GradientButton(
-              text: 'Add Competitor',
-              icon: Icons.add_rounded,
-              height: 46,
-              onPressed: onAdd,
-            ),
-          ]),
+              ),
+            ]),
+            const SizedBox(height: 16),
+            SizedBox(width: double.infinity, child: addButton),
+          ] else
+            Row(children: [
+              Expanded(
+                child: Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      gradient: AppColors.primaryGradient,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.darkAccent.withOpacity(0.3),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(Icons.storefront_rounded,
+                        color: Colors.white, size: 22),
+                  ),
+                  const SizedBox(width: 14),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Competitors',
+                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.8,
+                          color: isDark
+                              ? AppColors.darkPrimary
+                              : AppColors.lightPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      subtitleText,
+                      const SizedBox(height: 8),
+                      _PlanUsageChip(count: competitorCount),
+                    ],
+                  ),
+                ]),
+              ),
+              addButton,
+            ]),
         ],
       ),
     );

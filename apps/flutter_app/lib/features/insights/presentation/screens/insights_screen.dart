@@ -199,9 +199,12 @@ class _HeroHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isMobile = MediaQuery.of(context).size.width < 600;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(32, 48, 32, 24),
+      padding: isMobile
+          ? const EdgeInsets.fromLTRB(20, 32, 20, 16)
+          : const EdgeInsets.fromLTRB(32, 48, 32, 24),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -247,19 +250,22 @@ class _HeroHeader extends StatelessWidget {
                   Text(
                     'insights.title'.tr(),
                     style: GoogleFonts.sora(
-                      fontSize: 28,
+                      fontSize: isMobile ? 22 : 28,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: -0.8,
+                      letterSpacing: isMobile ? -0.5 : -0.8,
                       color: isDark
                           ? AppColors.darkPrimary
                           : AppColors.lightPrimary,
                     ),
+                    maxLines: isMobile ? 1 : null,
+                    softWrap: !isMobile,
+                    overflow: isMobile ? TextOverflow.ellipsis : null,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     'insights.subtitle'.tr(),
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: isMobile ? 13 : 14,
                       color: isDark
                           ? AppColors.darkSecondary
                           : AppColors.lightSecondary,
