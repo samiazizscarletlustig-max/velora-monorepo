@@ -1000,43 +1000,36 @@ class _InsightsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 600;
+
     return Column(
       children: insights.asMap().entries.map((entry) {
         final insight = entry.value;
         final chartData = _chartDataFor(insight);
 
+        final Widget child;
         if (chartData != null) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: MarketVisualizationsPanel(data: chartData)
-                .animate()
-                .fadeIn(
-                  duration: 500.ms,
-                  delay: Duration(milliseconds: 80 * entry.key),
-                )
-                .slideX(
-                  begin: -0.05,
-                  end: 0,
-                  duration: 600.ms,
-                  delay: Duration(milliseconds: 80 * entry.key),
-                ),
-          );
+          child = MarketVisualizationsPanel(data: chartData);
+        } else {
+          child = _PremiumInsightCard(insight: insight);
         }
 
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: _PremiumInsightCard(insight: insight)
-              .animate()
-              .fadeIn(
-                duration: 500.ms,
-                delay: Duration(milliseconds: 80 * entry.key),
-              )
-              .slideX(
-                begin: -0.05,
-                end: 0,
-                duration: 600.ms,
-                delay: Duration(milliseconds: 80 * entry.key),
-              ),
+          child: isMobile
+              ? child
+                  .animate()
+                  .fadeIn(
+                    duration: 500.ms,
+                    delay: Duration(milliseconds: 80 * entry.key),
+                  )
+                  .slideX(
+                    begin: -0.05,
+                    end: 0,
+                    duration: 600.ms,
+                    delay: Duration(milliseconds: 80 * entry.key),
+                  )
+              : child,
         );
       }).toList(),
     );
