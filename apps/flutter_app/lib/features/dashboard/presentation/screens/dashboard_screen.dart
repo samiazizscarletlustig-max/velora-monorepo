@@ -619,9 +619,11 @@ class _SystemHealthCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final scanRate = stats.totalCompetitors == 0 ? 0.0 : (stats.totalCompetitors - stats.criticalInsights) / stats.totalCompetitors;
+    final scanRate = stats.totalCompetitors == 0
+        ? 0.0
+        : ((stats.totalCompetitors - stats.criticalInsights).toDouble() / stats.totalCompetitors).clamp(0.0, 1.0);
     final insightsScore = (stats.totalInsights / 10).clamp(0.0, 1.0);
-    final healthScore = ((scanRate * 0.6 + insightsScore * 0.4) * 100).round();
+    final healthScore = ((scanRate * 0.6 + insightsScore * 0.4) * 100).clamp(0.0, 100.0).round();
 
     Color healthColor;
     String healthLabel;
