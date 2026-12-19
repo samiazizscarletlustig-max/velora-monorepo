@@ -161,8 +161,7 @@ class InsightsRepository {
         response = await _client
             .from('ai_insights')
             .select('*, competitors(name)')
-            .order('created_at', ascending: false)
-            .limit(100);
+            .order('created_at', ascending: false);
 
         return response.map((map) {
           final competitorData = map['competitors'] as Map<String, dynamic>?;
@@ -176,8 +175,7 @@ class InsightsRepository {
         response = await _client
             .from('ai_insights')
             .select('*')
-            .order('created_at', ascending: false)
-            .limit(100);
+            .order('created_at', ascending: false);
 
         return response.map((map) => AIInsight.fromMap(map)).toList();
       }

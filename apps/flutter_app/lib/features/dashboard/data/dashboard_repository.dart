@@ -135,20 +135,24 @@ class DashboardRepository {
   Future<DashboardStats> getStats() async {
     final userId = _getUserId();
     try {
+      final competitorIds = await _getCompetitorIds(userId);
+      if (competitorIds.isEmpty) {
+        return DashboardStats.empty();
+      }
+
       final results = await Future.wait([
-        _countRows('competitors', userId: userId),
-        _countRows('products', userId: userId),
-        _countRows('ai_insights', userId: userId),
-        _countCriticalInsights(userId: userId),
+        _countRowsForCompetitors('products', competitorIds),
+        _countRowsForCompetitors('ai_insights', competitorIds),
+        _countCriticalInsights(competitorIds),
         _countPriceChanges(userId: userId),
       ]);
 
       return DashboardStats(
-        totalCompetitors: results[0] as int,
-        totalProducts: results[1] as int,
-        totalInsights: results[2] as int,
-        criticalInsights: results[3] as int,
-        priceChanges: results[4] as int,
+        totalCompetitors: competitorIds.length,
+        totalProducts: results[0],
+        totalInsights: results[1],
+        criticalInsights: results[2],
+        priceChanges: results[3],
       );
     } catch (e) {
       if (kDebugMode) debugPrint('❌ getStats error: $e');
@@ -156,24 +160,39 @@ class DashboardRepository {
     }
   }
 
-  Future<int> _countRows(String table, {String? userId}) async {
+  Future<List<String>> _getCompetitorIds(String? userId) async {
     try {
-      final baseQuery = _client.from(table).select('id');
+      final baseQuery = _client.from('competitors').select('id');
       final response = await (userId == null ? baseQuery : baseQuery.eq('user_id', userId));
+      return (response as List)
+          .map((row) => (row as Map<String, dynamic>)['id'] as String)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<int> _countRowsForCompetitors(String table, List<String> competitorIds) async {
+    if (competitorIds.isEmpty) return 0;
+    try {
+      final response =
+          await _client.from(table).select('id').inFilter('competitor_id', competitorIds);
       return (response as List).length;
-    } catch (e) {
+    } catch (_) {
       return 0;
     }
   }
 
-  Future<int> _countCriticalInsights({String? userId}) async {
+  Future<int> _countCriticalInsights(List<String> competitorIds) async {
+    if (competitorIds.isEmpty) return 0;
     try {
-      final baseQuery = _client.from('ai_insights').select('id');
-      final response = await (userId == null
-          ? baseQuery.inFilter('severity', ['critical', 'high'])
-          : baseQuery.eq('user_id', userId).inFilter('severity', ['critical', 'high']));
+      final response = await _client
+          .from('ai_insights')
+          .select('id')
+          .inFilter('competitor_id', competitorIds)
+          .inFilter('severity', ['critical', 'high']);
       return (response as List).length;
-    } catch (e) {
+    } catch (_) {
       return 0;
     }
   }
@@ -183,7 +202,7 @@ class DashboardRepository {
       final baseQuery = _client.from('price_history').select('id');
       final response = await (userId == null ? baseQuery : baseQuery.eq('user_id', userId));
       return (response as List).length;
-    } catch (e) {
+    } catch (_) {
       return 0;
     }
   }
@@ -202,8 +221,6 @@ class DashboardRepository {
           : baseQuery.eq('user_id', userId);
 
       final response = await filteredQuery.order('created_at', ascending: false).limit(limit);
-
-      if (response is! List) return [];
 
       return response.map((raw) {
         final map = Map<String, dynamic>.from(raw as Map);

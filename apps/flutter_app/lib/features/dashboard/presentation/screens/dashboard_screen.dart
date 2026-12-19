@@ -353,8 +353,6 @@ class _StatsGrid extends StatelessWidget {
             label: 'dashboard.competitors'.tr(),
             value: stats.totalCompetitors,
             color: AppColors.darkAccent,
-            trend: '+12%',
-            trendUp: true,
             sparklineData: const [2, 3, 2, 4, 3, 5, 4, 6, 5, 7],
           ),
           _StatCardData(
@@ -362,8 +360,6 @@ class _StatsGrid extends StatelessWidget {
             label: 'dashboard.products'.tr(),
             value: stats.totalProducts,
             color: AppColors.success,
-            trend: '+8%',
-            trendUp: true,
             sparklineData: const [120, 132, 141, 134, 190, 230, 250, 280, 270, 290],
           ),
           _StatCardData(
@@ -371,8 +367,6 @@ class _StatsGrid extends StatelessWidget {
             label: 'dashboard.insights'.tr(),
             value: stats.totalInsights,
             color: AppColors.warning,
-            trend: '+24%',
-            trendUp: true,
             sparklineData: const [1, 2, 2, 3, 4, 3, 5, 6, 5, 7],
           ),
           _StatCardData(
