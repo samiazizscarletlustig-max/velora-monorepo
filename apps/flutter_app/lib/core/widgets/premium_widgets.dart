@@ -8,7 +8,7 @@ import 'package:shimmer/shimmer.dart';
 import '../config/app_colors.dart';
 
 // ─────────────────────────────────────────────────────────────
-// 🎴 GlassCard
+// 🎴 GlassCard (Linear-like: subtle borders, no heavy shadows)
 // ─────────────────────────────────────────────────────────────
 class GlassCard extends StatefulWidget {
   final Widget child;
@@ -26,10 +26,10 @@ class GlassCard extends StatefulWidget {
     required this.child,
     this.padding,
     this.margin,
-    this.borderRadius = 20,
+    this.borderRadius = 8,
     this.animate = true,
     this.hoverable = true,
-    this.blur = true,
+    this.blur = false,
     this.onTap,
     this.gradientBorder,
   });
@@ -39,7 +39,7 @@ class GlassCard extends StatefulWidget {
 }
 
 class _GlassCardState extends State<GlassCard> {
-  bool _hovered = false;
+  bool _hovered = false; // ✅ مطلوب هنا لـ GlassCard
 
   void _setHover(bool value) {
     if (mounted && _hovered != value) setState(() => _hovered = value);
@@ -51,46 +51,22 @@ class _GlassCardState extends State<GlassCard> {
     final bool useBlur = widget.blur && !kIsWeb;
 
     Widget card = AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 150),
       curve: Curves.easeOut,
-      padding: widget.padding ?? const EdgeInsets.all(20),
+      padding: widget.padding ?? const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(widget.borderRadius),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? [
-                  AppColors.darkSurface.withOpacity(kIsWeb ? 1.0 : (_hovered ? 0.95 : 0.85)),
-                  AppColors.darkSurfaceVariant.withOpacity(kIsWeb ? 0.9 : 0.65),
-                ]
-              : [
-                  AppColors.lightSurface.withOpacity(0.98),
-                  AppColors.lightSurfaceVariant.withOpacity(0.75),
-                ],
-        ),
+        color: isDark
+            ? (_hovered ? AppColors.darkSurface2 : AppColors.darkSurface1)
+            : (_hovered ? AppColors.lightSurface2 : AppColors.lightSurface1),
         border: widget.gradientBorder == null
             ? Border.all(
                 color: isDark
-                    ? AppColors.darkBorder.withOpacity(_hovered ? 0.9 : 0.5)
-                    : AppColors.lightBorder.withOpacity(_hovered ? 1 : 0.6),
+                    ? (_hovered ? AppColors.darkBorderStrong : AppColors.darkBorder)
+                    : (_hovered ? AppColors.lightBorderStrong : AppColors.lightBorder),
                 width: 1,
               )
             : null,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(
-              isDark ? (_hovered ? 0.42 : 0.30) : (_hovered ? 0.12 : 0.07),
-            ),
-            blurRadius: _hovered ? 32 : 22,
-            offset: Offset(0, _hovered ? 16 : 10),
-          ),
-          if (_hovered)
-            BoxShadow(
-              color: AppColors.darkAccent.withOpacity(0.10),
-              blurRadius: 44,
-            ),
-        ],
       ),
       child: useBlur
           ? ClipRRect(
@@ -109,7 +85,7 @@ class _GlassCardState extends State<GlassCard> {
           borderRadius: BorderRadius.circular(widget.borderRadius + 1),
           gradient: widget.gradientBorder,
         ),
-        padding: const EdgeInsets.all(1.5),
+        padding: const EdgeInsets.all(1),
         child: card,
       );
     }
@@ -135,13 +111,13 @@ class _GlassCardState extends State<GlassCard> {
     if (!widget.animate || kIsWeb) return card;
 
     return card.animate()
-        .fadeIn(duration: 500.ms, curve: Curves.easeOutQuart)
-        .slideY(begin: 0.08, end: 0, duration: 600.ms, curve: Curves.easeOutQuart);
+        .fadeIn(duration: 400.ms, curve: Curves.easeOutQuart)
+        .slideY(begin: 0.05, end: 0, duration: 500.ms, curve: Curves.easeOutQuart);
   }
 }
 
 // ─────────────────────────────────────────────────────────────
-// 🎨 GradientButton
+// 🎨 GradientButton (Compact, Linear-like)
 // ─────────────────────────────────────────────────────────────
 class GradientButton extends StatefulWidget {
   final String text;
@@ -159,8 +135,8 @@ class GradientButton extends StatefulWidget {
     this.icon,
     this.isLoading = false,
     this.gradient,
-    this.height = 52,
-    this.borderRadius = 14,
+    this.height = 36,
+    this.borderRadius = 8,
   });
 
   @override
@@ -171,7 +147,6 @@ class _GradientButtonState extends State<GradientButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pressController;
   late final Animation<double> _pressScale;
-  bool _hovered = false;
 
   bool get _isEnabled => widget.onPressed != null && !widget.isLoading;
 
@@ -180,9 +155,9 @@ class _GradientButtonState extends State<GradientButton>
     super.initState();
     _pressController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 140),
+      duration: const Duration(milliseconds: 100),
     );
-    _pressScale = Tween<double>(begin: 1.0, end: 0.96).animate(
+    _pressScale = Tween<double>(begin: 1.0, end: 0.98).animate(
       CurvedAnimation(parent: _pressController, curve: Curves.easeInOut),
     );
   }
@@ -202,12 +177,6 @@ class _GradientButtonState extends State<GradientButton>
         child: child,
       ),
       child: MouseRegion(
-        onEnter: (_) {
-          if (_isEnabled && mounted) setState(() => _hovered = true);
-        },
-        onExit: (_) {
-          if (mounted) setState(() => _hovered = false);
-        },
         cursor: _isEnabled
             ? SystemMouseCursors.click
             : SystemMouseCursors.basic,
@@ -217,30 +186,20 @@ class _GradientButtonState extends State<GradientButton>
           onTapCancel: _pressController.reverse,
           onTap: _isEnabled ? widget.onPressed : null,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
+            duration: const Duration(milliseconds: 150),
             height: widget.height,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(widget.borderRadius),
               gradient: _isEnabled
                   ? (widget.gradient ?? AppColors.primaryGradient)
                   : null,
-              color: _isEnabled ? null : Colors.grey.withOpacity(0.25),
-              boxShadow: _isEnabled
-                  ? [
-                      BoxShadow(
-                        color: AppColors.darkAccent
-                            .withOpacity(_hovered ? 0.5 : 0.32),
-                        blurRadius: _hovered ? 28 : 18,
-                        offset: Offset(0, _hovered ? 10 : 7),
-                      ),
-                    ]
-                  : null,
+              color: _isEnabled ? null : (Theme.of(context).brightness == Brightness.dark ? AppColors.darkSurface2 : AppColors.lightSurface2),
             ),
             child: Center(
               child: widget.isLoading
                   ? const SizedBox(
-                      width: 20,
-                      height: 20,
+                      width: 16,
+                      height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
@@ -250,16 +209,15 @@ class _GradientButtonState extends State<GradientButton>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (widget.icon != null) ...[
-                          Icon(widget.icon, color: Colors.white, size: 20),
-                          const SizedBox(width: 10),
+                          Icon(widget.icon, color: Colors.white, size: 16),
+                          const SizedBox(width: 8),
                         ],
                         Text(
                           widget.text,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 15,
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            letterSpacing: 0.3,
                           ),
                         ),
                       ],
@@ -273,7 +231,7 @@ class _GradientButtonState extends State<GradientButton>
 }
 
 // ─────────────────────────────────────────────────────────────
-// 📊 AnimatedStatCard
+// 📊 AnimatedStatCard (Compact)
 // ─────────────────────────────────────────────────────────────
 class AnimatedStatCard extends StatelessWidget {
   final String label;
@@ -296,12 +254,8 @@ class AnimatedStatCard extends StatelessWidget {
   });
 
   static String _compact(int value) {
-    if (value >= 1000000) {
-      return '${(value / 1000000).toStringAsFixed(1)}M';
-    }
-    if (value >= 10000) {
-      return '${(value / 1000).toStringAsFixed(1)}K';
-    }
+    if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(1)}M';
+    if (value >= 10000) return '${(value / 1000).toStringAsFixed(1)}K';
     return value.toString();
   }
 
@@ -311,7 +265,7 @@ class AnimatedStatCard extends StatelessWidget {
     final accent = color ?? (isDark ? AppColors.darkAccent : AppColors.lightAccent);
 
     return GlassCard(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       child: Semantics(
         label: '$label: $value',
         child: Column(
@@ -321,38 +275,34 @@ class AnimatedStatCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
-                    color: accent.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(12),
+                    color: accent.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(icon, color: accent, size: 22),
+                  child: Icon(icon, color: accent, size: 18),
                 ),
                 if (trend != null)
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                     decoration: BoxDecoration(
-                      color: (trendUp ? AppColors.success : AppColors.danger)
-                          .withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(20),
+                      color: (trendUp ? AppColors.success : AppColors.danger).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           trendUp ? Icons.trending_up : Icons.trending_down,
-                          size: 14,
+                          size: 12,
                           color: trendUp ? AppColors.success : AppColors.danger,
                         ),
                         const SizedBox(width: 4),
                         Text(
                           trend!,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: trendUp ? AppColors.success : AppColors.danger,
                           ),
@@ -362,30 +312,29 @@ class AnimatedStatCard extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             TweenAnimationBuilder<int>(
               tween: IntTween(begin: 0, end: value),
-              duration: const Duration(milliseconds: 1200),
+              duration: const Duration(milliseconds: 1000),
               curve: Curves.easeOutCubic,
               builder: (context, val, child) => Text(
                 '${_compact(val)}${suffix ?? ''}',
                 style: TextStyle(
-                  fontSize: 32,
+                  fontSize: 24,
                   fontWeight: FontWeight.w700,
                   color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-                  letterSpacing: -1,
-                  height: 1,
+                  letterSpacing: -0.5,
+                  height: 1.1,
                 ),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
               label,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 12,
                 fontWeight: FontWeight.w500,
                 color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                letterSpacing: 0.2,
               ),
             ),
           ],
@@ -407,7 +356,7 @@ class ShimmerLoading extends StatelessWidget {
     super.key,
     required this.width,
     required this.height,
-    this.borderRadius = 12,
+    this.borderRadius = 8,
   });
 
   @override
@@ -419,19 +368,19 @@ class ShimmerLoading extends StatelessWidget {
         width: width,
         height: height,
         borderRadius: borderRadius,
-        color: isDark ? AppColors.darkSurfaceVariant : Colors.grey.shade300,
+        color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
       );
     }
 
     return Shimmer.fromColors(
-      baseColor: isDark ? AppColors.darkSurfaceVariant : Colors.grey.shade300,
-      highlightColor: isDark ? AppColors.darkBorder : Colors.grey.shade100,
+      baseColor: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
+      highlightColor: isDark ? AppColors.darkSurface3 : AppColors.lightSurface3,
       period: const Duration(milliseconds: 1400),
       child: Container(
         width: width,
         height: height,
         decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceVariant : Colors.grey.shade300,
+          color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
           borderRadius: BorderRadius.circular(borderRadius),
         ),
       ),
@@ -494,7 +443,7 @@ class _WebPulseState extends State<_WebPulse>
 }
 
 // ─────────────────────────────────────────────────────────────
-// 🏷️ PremiumChip
+// 🏷️ PremiumChip (Compact)
 // ─────────────────────────────────────────────────────────────
 class PremiumChip extends StatelessWidget {
   final String label;
@@ -521,20 +470,18 @@ class PremiumChip extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(6),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 150),
           curve: Curves.easeOut,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: selected
-                ? accent.withOpacity(0.15)
-                : (isDark
-                    ? AppColors.darkSurfaceVariant
-                    : AppColors.lightSurfaceVariant),
-            borderRadius: BorderRadius.circular(12),
+                ? accent.withOpacity(0.1)
+                : (isDark ? AppColors.darkSurface2 : AppColors.lightSurface2),
+            borderRadius: BorderRadius.circular(6),
             border: Border.all(
-              color: selected ? accent.withOpacity(0.5) : Colors.transparent,
+              color: selected ? accent.withOpacity(0.3) : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
               width: 1,
             ),
           ),
@@ -544,24 +491,21 @@ class PremiumChip extends StatelessWidget {
               if (icon != null) ...[
                 Icon(
                   icon,
-                  size: 16,
+                  size: 14,
                   color: selected
                       ? accent
-                      : (isDark
-                          ? AppColors.darkSecondary
-                          : AppColors.lightSecondary),
+                      : (isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
                 ),
                 const SizedBox(width: 6),
               ],
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: selected
                       ? accent
                       : (isDark ? AppColors.darkPrimary : AppColors.lightPrimary),
-                  letterSpacing: 0.2,
                 ),
               ),
             ],
@@ -626,7 +570,7 @@ class _AnimatedGradientBackgroundState extends State<AnimatedGradientBackground>
                   child: _Orb(
                     size: 320,
                     color: AppColors.darkAccent,
-                    opacity: isDark ? 0.22 : 0.10,
+                    opacity: isDark ? 0.15 : 0.08,
                   ),
                 ),
                 Positioned(
@@ -635,7 +579,7 @@ class _AnimatedGradientBackgroundState extends State<AnimatedGradientBackground>
                   child: _Orb(
                     size: 420,
                     color: AppColors.purple,
-                    opacity: isDark ? 0.18 : 0.08,
+                    opacity: isDark ? 0.12 : 0.06,
                   ),
                 ),
                 Positioned(
@@ -644,7 +588,7 @@ class _AnimatedGradientBackgroundState extends State<AnimatedGradientBackground>
                   child: _Orb(
                     size: 200,
                     color: AppColors.pink,
-                    opacity: isDark ? 0.10 : 0.05,
+                    opacity: isDark ? 0.08 : 0.04,
                   ),
                 ),
               ],

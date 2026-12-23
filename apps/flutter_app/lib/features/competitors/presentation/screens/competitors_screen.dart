@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
@@ -17,9 +16,7 @@ import '../../data/competitors_repository.dart';
 import '../providers/competitors_providers.dart';
 
 // ============================================================
-// COMPETITORS SCREEN - AI PREMIUM EDITION (TIER-AWARE)
-// - Core fix preserved: copy the list before sorting
-// - Tier gate: Free=3 / Pro=10
+// COMPETITORS SCREEN — LINEAR-INSPIRED DATA TABLE
 // ============================================================
 class CompetitorsScreen extends ConsumerStatefulWidget {
   const CompetitorsScreen({super.key});
@@ -55,9 +52,6 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     super.dispose();
   }
 
-  // ------------------------------------------------------------
-  // Tier gate - checks the limit before opening the add dialog
-  // ------------------------------------------------------------
   Future<void> _handleAddTap(BuildContext context, int currentCount) async {
     final tier = await TierRepository.getCurrentUserTier();
     final max = TierRepository.getMaxCompetitors(tier);
@@ -84,38 +78,28 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     final competitorsAsync = ref.watch(competitorsListProvider);
     final statsAsync = ref.watch(competitorsStatsProvider);
 
-    debugPrint(
-        '[CompetitorsScreen] Building... Loading: ${competitorsAsync.isLoading}, Error: ${competitorsAsync.hasError}');
-
     return Scaffold(
-      backgroundColor: AppColors.darkSurface,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: AnimatedGradientBackground(
           child: RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(competitorsListProvider);
               ref.invalidate(competitorsStatsProvider);
-              setState(() {}); // also refreshes the plan badge
+              setState(() {});
               await Future.delayed(const Duration(milliseconds: 500));
             },
-            color: AppColors.darkAccent,
-            backgroundColor: AppColors.darkSurface,
+            color: Theme.of(context).colorScheme.primary,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             child: competitorsAsync.when(
               loading: () => const Center(
-                child: CircularProgressIndicator(color: AppColors.darkAccent),
+                child: CircularProgressIndicator(),
               ),
-              error: (e, stack) {
-                debugPrint('[CompetitorsScreen] Error caught: $e');
-                return _ErrorState(
-                  error: e.toString(),
-                  onRetry: () => ref.invalidate(competitorsListProvider),
-                );
-              },
-              data: (competitors) {
-                debugPrint(
-                    '[CompetitorsScreen] Data loaded. Count: ${competitors.length}');
-                return _buildContent(context, competitors, statsAsync);
-              },
+              error: (e, stack) => _ErrorState(
+                error: e.toString(),
+                onRetry: () => ref.invalidate(competitorsListProvider),
+              ),
+              data: (competitors) => _buildContent(context, competitors, statsAsync),
             ),
           ),
         ),
@@ -141,9 +125,9 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(32, 0, 32, 24),
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
             child: statsAsync.when(
-              data: (stats) => _AnimatedStatsRow(stats: stats),
+              data: (stats) => _StatsRow(stats: stats),
               loading: () => const _StatsLoading(),
               error: (_, __) => const SizedBox.shrink(),
             ),
@@ -151,7 +135,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(32, 0, 32, 24),
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
             child: _SearchSortToolbar(
               searchController: _searchCtrl,
               focusNode: _searchFocusNode,
@@ -166,7 +150,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
         if (competitors.isEmpty)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
               child: _EmptyCompetitorsState(
                 onAdd: () => _handleAddTap(context, competitors.length),
               ),
@@ -184,8 +168,8 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(32, 0, 32, 80),
-            sliver: _CompetitorsList(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 80),
+            sliver: _CompetitorsTable(
               competitors: _filterAndSort(competitors),
               onDelete: (c) => _handleDelete(context, c),
               onTap: (c) => _navigateToDetails(context, c),
@@ -196,18 +180,19 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     );
   }
 
-  // ------------------------------------------------------------
-  // Core fix (preserved as-is): the list coming from the provider
-  // is unmodifiable, so copy it to a growable list before sorting.
-  // ------------------------------------------------------------
+  // ✅ FIX: Helper method for safe null handling
+  bool _matches(String? value, String query) {
+    return value?.toLowerCase().contains(query) ?? false;
+  }
+
   List<Competitor> _filterAndSort(List<Competitor> competitors) {
     final query = _searchCtrl.text.trim().toLowerCase();
-    var filtered = List<Competitor>.of(competitors); // modifiable copy
+    var filtered = List<Competitor>.of(competitors);
     if (query.isNotEmpty) {
       filtered = filtered.where((c) {
         return c.name.toLowerCase().contains(query) ||
-            (c.website ?? '').toLowerCase().contains(query) ||
-            (c.domain ?? '').toLowerCase().contains(query);
+            _matches(c.website, query) ||
+            _matches(c.domain, query);
       }).toList();
     }
 
@@ -253,7 +238,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     _showSnackBar(
       context,
       success: true,
-      message: '\u{1F680} AI Scan triggered for ${c.name}! Fetching data...',
+      message: '🚀 AI Scan triggered for ${c.name}! Fetching data...',
     );
 
     Future.delayed(const Duration(seconds: 2), () {
@@ -270,7 +255,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
           builder: (ctx) => Dialog(
             backgroundColor: Colors.transparent,
             child: GlassCard(
-              padding: const EdgeInsets.all(28),
+              padding: const EdgeInsets.all(24),
               animate: false,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -278,40 +263,40 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                 children: [
                   Row(children: [
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.danger.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(12),
+                        color: AppColors.danger.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Icon(
                         Icons.delete_outline_rounded,
                         color: AppColors.danger,
-                        size: 22,
+                        size: 18,
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Delete Competitor',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
                             ),
                       ),
                     ),
                   ]),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   Text(
                     'Are you sure you want to remove this competitor?',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: isDark
-                          ? AppColors.darkSurfaceVariant
-                          : AppColors.lightSurfaceVariant,
-                      borderRadius: BorderRadius.circular(12),
+                          ? AppColors.darkSurface2
+                          : AppColors.lightSurface2,
+                      borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: isDark
                             ? AppColors.darkBorder
@@ -320,21 +305,21 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                     ),
                     child: Row(children: [
                       Container(
-                        width: 40,
-                        height: 40,
+                        width: 36,
+                        height: 36,
                         decoration: BoxDecoration(
                           color: isDark
-                              ? AppColors.darkSurface
-                              : AppColors.lightSurface,
-                          borderRadius: BorderRadius.circular(10),
+                              ? AppColors.darkSurface1
+                              : AppColors.lightSurface1,
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(9),
+                          borderRadius: BorderRadius.circular(7),
                           child: c.faviconUrl != null
                               ? Image.network(c.faviconUrl!,
                                   errorBuilder: (_, __, ___) =>
-                                      _FallbackAvatar(name: c.name))
-                              : _FallbackAvatar(name: c.name),
+                                      _FallbackAvatar(name: c.name, size: 36))
+                              : _FallbackAvatar(name: c.name, size: 36),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -346,8 +331,8 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                               c.name,
                               style: Theme.of(context)
                                   .textTheme
-                                  .bodyLarge
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                                  .bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600),
                             ),
                             if (c.domain != null)
                               Text(
@@ -368,25 +353,25 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                   ),
                   const SizedBox(height: 16),
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: AppColors.warning.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: AppColors.warning.withOpacity(0.2)),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Icon(Icons.warning_amber_rounded,
-                            color: AppColors.warning, size: 16),
-                        const SizedBox(width: 10),
+                            color: AppColors.warning, size: 14),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'All ${c.productsCount} products and associated AI insights will be permanently deleted. This cannot be undone.',
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.warning,
-                              height: 1.5,
+                              height: 1.4,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -394,46 +379,39 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   Row(children: [
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => Navigator.pop(ctx, false),
                         style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        child: const Text('Cancel'),
+                        child: const Text('Cancel', style: TextStyle(fontSize: 13)),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Container(
-                        height: 48,
+                        height: 40,
                         decoration: BoxDecoration(
                           gradient: AppColors.dangerGradient,
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.danger.withOpacity(0.3),
-                              blurRadius: 12,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: TextButton(
                           onPressed: () => Navigator.pop(ctx, true),
                           style: TextButton.styleFrom(
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                           ),
                           child: const Text(
                             'Delete',
-                            style: TextStyle(fontWeight: FontWeight.w600),
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                           ),
                         ),
                       ),
@@ -466,16 +444,16 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
           Icon(
             success ? Icons.check_circle_rounded : Icons.error_rounded,
             color: success ? AppColors.success : AppColors.danger,
-            size: 20,
+            size: 18,
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(message, style: const TextStyle(fontWeight: FontWeight.w500)),
+            child: Text(message, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
           ),
         ]),
-        backgroundColor: AppColors.darkSurface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     );
   }
@@ -494,8 +472,8 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
 enum CompetitorSortMode {
   recentlyScanned('Recently scanned', Icons.schedule_rounded),
   newest('Newest first', Icons.fiber_new_rounded),
-  nameAsc('Name A \u2192 Z', Icons.sort_by_alpha_rounded),
-  nameDesc('Name Z \u2192 A', Icons.sort_by_alpha_rounded),
+  nameAsc('Name A → Z', Icons.sort_by_alpha_rounded),
+  nameDesc('Name Z → A', Icons.sort_by_alpha_rounded),
   productsDesc('Most products', Icons.inventory_2_rounded);
 
   final String label;
@@ -504,7 +482,7 @@ enum CompetitorSortMode {
 }
 
 // ============================================================
-// SCREEN HEADER (TIER-AWARE)
+// SCREEN HEADER — Compact, Linear-like
 // ============================================================
 class _ScreenHeader extends StatelessWidget {
   final VoidCallback onAdd;
@@ -516,120 +494,71 @@ class _ScreenHeader extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isMobile = MediaQuery.of(context).size.width < 600;
 
-    final subtitleText = Text(
-      'Monitor & analyze your market rivals',
-      style: TextStyle(
-        fontSize: isMobile ? 13 : 14,
-        color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-      ),
-    );
-
-    final addButton = GradientButton(
-      text: 'Add Competitor',
-      icon: Icons.add_rounded,
-      height: isMobile ? 52 : 46,
-      onPressed: onAdd,
-    );
-
     return Container(
       padding: isMobile
-          ? const EdgeInsets.fromLTRB(20, 32, 20, 16)
-          : const EdgeInsets.fromLTRB(32, 48, 32, 24),
+          ? const EdgeInsets.fromLTRB(20, 24, 20, 16)
+          : const EdgeInsets.fromLTRB(24, 32, 24, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (isMobile) ...[
-            Row(children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  gradient: AppColors.primaryGradient,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.darkAccent.withOpacity(0.3),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: const Icon(Icons.storefront_rounded,
-                    color: Colors.white, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Competitors',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.6,
-                        color: isDark
-                            ? AppColors.darkPrimary
-                            : AppColors.lightPrimary,
-                      ),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    subtitleText,
-                    const SizedBox(height: 8),
-                    _PlanUsageChip(count: competitorCount),
-                  ],
-                ),
-              ),
-            ]),
-            const SizedBox(height: 16),
-            SizedBox(width: double.infinity, child: addButton),
-          ] else
-            Row(children: [
-              Expanded(
-                child: Row(children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      gradient: AppColors.primaryGradient,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.darkAccent.withOpacity(0.3),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(Icons.storefront_rounded,
-                        color: Colors.white, size: 22),
-                  ),
-                  const SizedBox(width: 14),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Competitors',
-                        style: TextStyle(
-                          fontSize: 28,
+          Row(children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Competitors',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                           fontWeight: FontWeight.w700,
-                          letterSpacing: -0.8,
-                          color: isDark
-                              ? AppColors.darkPrimary
-                              : AppColors.lightPrimary,
+                          letterSpacing: -0.5,
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      subtitleText,
-                      const SizedBox(height: 8),
-                      _PlanUsageChip(count: competitorCount),
-                    ],
                   ),
-                ]),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Monitor & analyze your market rivals',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _PlanUsageChip(count: competitorCount),
+                ],
               ),
-              addButton,
-            ]),
+            ),
+            if (!isMobile)
+              SizedBox(
+                height: 36,
+                child: ElevatedButton.icon(
+                  onPressed: onAdd,
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('Add Competitor', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+          if (isMobile) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 40,
+              child: ElevatedButton.icon(
+                onPressed: onAdd,
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: const Text('Add Competitor', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                style: ElevatedButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -637,7 +566,7 @@ class _ScreenHeader extends StatelessWidget {
 }
 
 // ============================================================
-// PLAN USAGE CHIP - shows the plan and used/total slots
+// PLAN USAGE CHIP
 // ============================================================
 class _PlanUsageChip extends StatelessWidget {
   final int count;
@@ -654,26 +583,26 @@ class _PlanUsageChip extends StatelessWidget {
         final color = isLimited ? AppColors.warning : AppColors.darkAccent;
 
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.12),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: color.withOpacity(0.3)),
+            color: color.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: color.withOpacity(0.25)),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(
               tier == 'free' ? Icons.lock_outline : Icons.diamond_outlined,
-              size: 12,
+              size: 10,
               color: color,
             ),
             const SizedBox(width: 6),
             Text(
-              '${tier.toUpperCase()} \u2022 $count/$max slots',
+              '${tier.toUpperCase()} • $count/$max',
               style: TextStyle(
                 color: color,
                 fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.3,
               ),
             ),
           ]),
@@ -684,7 +613,154 @@ class _PlanUsageChip extends StatelessWidget {
 }
 
 // ============================================================
-// SEARCH + SORT TOOLBAR
+// STATS ROW — Compact chips
+// ============================================================
+class _StatsRow extends StatelessWidget {
+  final CompetitorStats stats;
+  const _StatsRow({required this.stats});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth > 700;
+        final children = [
+          _StatChip(icon: Icons.storefront_rounded, label: 'Total', value: stats.total, color: AppColors.darkAccent),
+          _StatChip(icon: Icons.inventory_2_rounded, label: 'Products', value: stats.products, color: AppColors.success),
+          _StatChip(
+            icon: Icons.check_circle_rounded,
+            label: 'Scanned',
+            value: stats.scannedThisWeek,
+            color: AppColors.info,
+            trend: stats.total > 0 ? '${((stats.scannedThisWeek / stats.total) * 100).round()}%' : null,
+            trendUp: stats.scannedThisWeek > 0,
+          ),
+          _StatChip(icon: Icons.schedule_rounded, label: 'Pending', value: stats.pendingScan, color: AppColors.warning),
+        ];
+
+        if (isWide) {
+          return Row(
+            children: children
+                .expand((e) => [Expanded(child: e), const SizedBox(width: 8)])
+                .toList()
+              ..removeLast(),
+          );
+        }
+        return Wrap(spacing: 8, runSpacing: 8, children: children);
+      },
+    );
+  }
+}
+
+class _StatChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final int value;
+  final Color color;
+  final String? trend;
+  final bool trendUp;
+
+  const _StatChip({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+    this.trend,
+    this.trendUp = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+        ),
+      ),
+      child: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Icon(icon, size: 14, color: color),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(children: [
+                Text(label,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                      fontWeight: FontWeight.w500,
+                    )),
+                if (trend != null) ...[
+                  const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: (trendUp ? AppColors.success : AppColors.danger).withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(trend!,
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          color: trendUp ? AppColors.success : AppColors.danger,
+                        )),
+                  ),
+                ],
+              ]),
+              const SizedBox(height: 2),
+              Text(
+                value.toString(),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _StatsLoading extends StatelessWidget {
+  const _StatsLoading();
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: List.generate(
+        4,
+        (i) => Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
+            child: const ShimmerLoading(
+              width: double.infinity,
+              height: 48,
+              borderRadius: 8,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// SEARCH + SORT TOOLBAR — Compact
 // ============================================================
 class _SearchSortToolbar extends StatelessWidget {
   final TextEditingController searchController;
@@ -713,7 +789,7 @@ class _SearchSortToolbar extends StatelessWidget {
         final children = [
           Expanded(
             flex: isWide ? 3 : 1,
-            child: _PremiumSearchBar(
+            child: _SearchBar(
               controller: searchController,
               focusNode: focusNode,
               onChanged: onSearchChanged,
@@ -721,7 +797,7 @@ class _SearchSortToolbar extends StatelessWidget {
               totalCount: totalCount,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
           _SortDropdown(
             currentMode: sortMode,
             onChanged: onSortChanged,
@@ -732,14 +808,14 @@ class _SearchSortToolbar extends StatelessWidget {
           return Row(children: children);
         }
         return Column(children: [
-          _PremiumSearchBar(
+          _SearchBar(
             controller: searchController,
             focusNode: focusNode,
             onChanged: onSearchChanged,
             resultsCount: resultsCount,
             totalCount: totalCount,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerRight,
             child: _SortDropdown(
@@ -753,17 +829,14 @@ class _SearchSortToolbar extends StatelessWidget {
   }
 }
 
-// ============================================================
-// PREMIUM SEARCH BAR
-// ============================================================
-class _PremiumSearchBar extends StatelessWidget {
+class _SearchBar extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final ValueChanged<String> onChanged;
   final int resultsCount;
   final int totalCount;
 
-  const _PremiumSearchBar({
+  const _SearchBar({
     required this.controller,
     required this.focusNode,
     required this.onChanged,
@@ -777,44 +850,35 @@ class _PremiumSearchBar extends StatelessWidget {
     final hasQuery = controller.text.isNotEmpty;
 
     return Container(
-      height: 52,
+      height: 40,
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-        borderRadius: BorderRadius.circular(14),
+        color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-          width: 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.15 : 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Row(children: [
-        const SizedBox(width: 16),
+        const SizedBox(width: 12),
         Icon(Icons.search_rounded,
             color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-            size: 20),
-        const SizedBox(width: 12),
+            size: 16),
+        const SizedBox(width: 10),
         Expanded(
           child: TextField(
             controller: controller,
             focusNode: focusNode,
             onChanged: onChanged,
             style: TextStyle(
-              fontSize: 15,
+              fontSize: 13,
               color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-              fontWeight: FontWeight.w500,
             ),
             decoration: InputDecoration(
               border: InputBorder.none,
               hintText: 'Search competitors...',
               hintStyle: TextStyle(
                 color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                fontSize: 15,
+                fontSize: 13,
               ),
               isDense: true,
               contentPadding: EdgeInsets.zero,
@@ -822,41 +886,50 @@ class _PremiumSearchBar extends StatelessWidget {
           ),
         ),
         if (hasQuery)
-          _ResultsCounter(
-            current: resultsCount,
-            total: totalCount,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            margin: const EdgeInsets.only(right: 4),
+            decoration: BoxDecoration(
+              color: AppColors.warning.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              '$resultsCount / $totalCount',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.warning,
+              ),
+            ),
           ),
         if (hasQuery)
-          MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: () {
-                controller.clear();
-                onChanged('');
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Icon(Icons.close_rounded,
-                    color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                    size: 18),
-              ),
+          GestureDetector(
+            onTap: () {
+              controller.clear();
+              onChanged('');
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Icon(Icons.close_rounded,
+                  color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                  size: 16),
             ),
           )
         else
           Container(
-            margin: const EdgeInsets.only(right: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            margin: const EdgeInsets.only(right: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
-              borderRadius: BorderRadius.circular(8),
+              color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
             ),
             child: Text(
-              '\u2318 K',
+              '⌘K',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 10,
                 fontWeight: FontWeight.w600,
                 color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                letterSpacing: 0.3,
               ),
             ),
           ),
@@ -865,44 +938,6 @@ class _PremiumSearchBar extends StatelessWidget {
   }
 }
 
-// ============================================================
-// RESULTS COUNTER
-// ============================================================
-class _ResultsCounter extends StatelessWidget {
-  final int current;
-  final int total;
-  const _ResultsCounter({required this.current, required this.total});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isFiltered = current < total;
-    final color = isFiltered
-        ? AppColors.warning
-        : (isDark ? AppColors.darkSecondary : AppColors.lightSecondary);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      margin: const EdgeInsets.only(right: 4),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        '$current / $total',
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-    );
-  }
-}
-
-// ============================================================
-// SORT DROPDOWN
-// ============================================================
 class _SortDropdown extends StatelessWidget {
   final CompetitorSortMode currentMode;
   final ValueChanged<CompetitorSortMode> onChanged;
@@ -917,10 +952,10 @@ class _SortDropdown extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return PopupMenuButton<CompetitorSortMode>(
       onSelected: onChanged,
-      offset: const Offset(0, 52),
-      color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+      offset: const Offset(0, 40),
+      color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         side: BorderSide(
           color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
         ),
@@ -929,52 +964,54 @@ class _SortDropdown extends StatelessWidget {
         return PopupMenuItem<CompetitorSortMode>(
           value: mode,
           child: Row(children: [
-            Icon(mode.icon, size: 18,
+            Icon(mode.icon, size: 16,
                 color: mode == currentMode
                     ? AppColors.darkAccent
                     : (isDark ? AppColors.darkSecondary : AppColors.lightSecondary)),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Text(
               mode.label,
               style: TextStyle(
                 color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
                 fontWeight: mode == currentMode ? FontWeight.w600 : FontWeight.w500,
+                fontSize: 13,
               ),
             ),
             const Spacer(),
             if (mode == currentMode)
-              const Icon(Icons.check_rounded, size: 16, color: AppColors.darkAccent),
+              const Icon(Icons.check_rounded, size: 14, color: AppColors.darkAccent),
           ]),
         );
       }).toList(),
       child: Container(
-        height: 52,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-          borderRadius: BorderRadius.circular(14),
+          color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
+          borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
           ),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(currentMode.icon, size: 18,
+          Icon(currentMode.icon, size: 16,
               color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary),
           const SizedBox(width: 8),
           ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 120),
+            constraints: const BoxConstraints(minWidth: 100),
             child: Text(
               currentMode.label,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: FontWeight.w500,
                 color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Icon(Icons.keyboard_arrow_down_rounded,
-              color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
+              color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+              size: 16),
         ]),
       ),
     );
@@ -982,192 +1019,15 @@ class _SortDropdown extends StatelessWidget {
 }
 
 // ============================================================
-// ANIMATED STATS ROW
+// COMPETITORS TABLE — High-density, Linear-like
 // ============================================================
-class _AnimatedStatsRow extends StatelessWidget {
-  final CompetitorStats stats;
-  const _AnimatedStatsRow({required this.stats});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isWide = constraints.maxWidth > 700;
-        final children = [
-          _AnimatedStatChip(
-            icon: Icons.storefront_rounded,
-            label: 'Total',
-            value: stats.total,
-            color: AppColors.darkAccent,
-          ),
-          _AnimatedStatChip(
-            icon: Icons.inventory_2_rounded,
-            label: 'Products',
-            value: stats.products,
-            color: AppColors.success,
-          ),
-          _AnimatedStatChip(
-            icon: Icons.check_circle_rounded,
-            label: 'Scanned',
-            value: stats.scannedThisWeek,
-            color: AppColors.info,
-            trend: stats.total > 0
-                ? '${((stats.scannedThisWeek / stats.total) * 100).round()}%'
-                : null,
-            trendUp: stats.scannedThisWeek > 0,
-          ),
-          _AnimatedStatChip(
-            icon: Icons.schedule_rounded,
-            label: 'Pending',
-            value: stats.pendingScan,
-            color: AppColors.warning,
-          ),
-        ];
-
-        if (isWide) {
-          return Row(
-            children: children
-                .expand((e) => [Expanded(child: e), const SizedBox(width: 12)])
-                .toList()
-              ..removeLast(),
-          );
-        }
-        return Wrap(spacing: 8, runSpacing: 8, children: children);
-      },
-    );
-  }
-}
-
-class _AnimatedStatChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final int value;
-  final Color color;
-  final String? trend;
-  final bool trendUp;
-
-  const _AnimatedStatChip({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-    this.trend,
-    this.trendUp = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.1 : 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(children: [
-        Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.15),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, size: 14, color: color),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(children: [
-                Text(label,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                      fontWeight: FontWeight.w500,
-                    )),
-                if (trend != null) ...[
-                  const SizedBox(width: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: (trendUp ? AppColors.success : AppColors.danger)
-                          .withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(trend!,
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                          color: trendUp ? AppColors.success : AppColors.danger,
-                        )),
-                  ),
-                ],
-              ]),
-              TweenAnimationBuilder<int>(
-                tween: IntTween(begin: 0, end: value),
-                duration: const Duration(milliseconds: 900),
-                curve: Curves.easeOutCubic,
-                builder: (context, v, child) => Text(
-                  v.toString(),
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-                    letterSpacing: 0.0,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ]),
-    );
-  }
-}
-
-class _StatsLoading extends StatelessWidget {
-  const _StatsLoading();
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: List.generate(
-        4,
-        (i) => Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(left: i == 0 ? 0 : 12),
-            child: const ShimmerLoading(
-              width: double.infinity,
-              height: 52,
-              borderRadius: 12,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ============================================================
-// COMPETITORS LIST
-// ============================================================
-class _CompetitorsList extends StatelessWidget {
+class _CompetitorsTable extends StatelessWidget {
   final List<Competitor> competitors;
   final void Function(Competitor) onDelete;
   final void Function(Competitor) onTap;
   final void Function(Competitor) onScan;
 
-  const _CompetitorsList({
+  const _CompetitorsTable({
     required this.competitors,
     required this.onDelete,
     required this.onTap,
@@ -1180,8 +1040,8 @@ class _CompetitorsList extends StatelessWidget {
       delegate: SliverChildBuilderDelegate(
         (context, index) {
           return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _PremiumCompetitorCard(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _CompetitorRow(
               competitor: competitors[index],
               onDelete: () => onDelete(competitors[index]),
               onTap: () => onTap(competitors[index]),
@@ -1195,16 +1055,13 @@ class _CompetitorsList extends StatelessWidget {
   }
 }
 
-// ============================================================
-// PREMIUM COMPETITOR CARD
-// ============================================================
-class _PremiumCompetitorCard extends StatefulWidget {
+class _CompetitorRow extends StatefulWidget {
   final Competitor competitor;
   final VoidCallback onDelete;
   final VoidCallback onTap;
   final VoidCallback onScan;
 
-  const _PremiumCompetitorCard({
+  const _CompetitorRow({
     required this.competitor,
     required this.onDelete,
     required this.onTap,
@@ -1212,10 +1069,10 @@ class _PremiumCompetitorCard extends StatefulWidget {
   });
 
   @override
-  State<_PremiumCompetitorCard> createState() => _PremiumCompetitorCardState();
+  State<_CompetitorRow> createState() => _CompetitorRowState();
 }
 
-class _PremiumCompetitorCardState extends State<_PremiumCompetitorCard> {
+class _CompetitorRowState extends State<_CompetitorRow> {
   bool _hovering = false;
 
   @override
@@ -1226,297 +1083,170 @@ class _PremiumCompetitorCardState extends State<_PremiumCompetitorCard> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
-      child: AnimatedScale(
-        scale: _hovering ? 1.008 : 1.0,
-        duration: const Duration(milliseconds: 200),
-        child: GlassCard(
-          padding: const EdgeInsets.all(20),
-          onTap: widget.onTap,
-          animate: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: _hovering
+                ? (isDark ? AppColors.darkSurface2 : AppColors.lightSurface2)
+                : (isDark ? AppColors.darkSurface1 : AppColors.lightSurface1),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+            ),
+          ),
+          child: Row(children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: c.faviconUrl != null
+                    ? Image.network(c.faviconUrl!,
+                        width: 32, height: 32,
+                        errorBuilder: (_, __, ___) =>
+                            _FallbackAvatar(name: c.name, size: 32))
+                    : _FallbackAvatar(name: c.name, size: 32),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    c.name,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (c.domain != null)
+                    Text(
+                      c.domain!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                            fontSize: 11,
+                          ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            _StatusBadge(competitor: c),
+            const SizedBox(width: 16),
+            SizedBox(
+              width: 60,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '${c.productsCount}',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
                     ),
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(13),
-                    child: c.faviconUrl != null
-                        ? Image.network(c.faviconUrl!,
-                            width: 56, height: 56,
-                            errorBuilder: (_, __, ___) =>
-                                _FallbackAvatar(name: c.name))
-                        : _FallbackAvatar(name: c.name),
+                  Text(
+                    'products',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(children: [
-                        Expanded(
-                          child: Text(
-                            c.name,
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.2,
-                                ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _StatusBadge(competitor: c),
-                      ]),
-                      const SizedBox(height: 4),
-                      if (c.domain != null)
-                        Row(children: [
-                          Icon(Icons.link_rounded, size: 14,
-                              color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(c.domain!,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis),
-                          ),
-                        ]),
-                    ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            SizedBox(
+              width: 80,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    c.lastScanAt != null
+                        ? timeago.format(c.lastScanAt!)
+                        : 'Never',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: c.needsUrgentScan
+                          ? AppColors.danger
+                          : (isDark ? AppColors.darkPrimary : AppColors.lightPrimary),
+                    ),
                   ),
+                  Text(
+                    'last scan',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (_hovering)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                _ActionIcon(
+                  icon: Icons.radar_rounded,
+                  color: AppColors.success,
+                  onTap: widget.onScan,
                 ),
-              ]),
-
-              const SizedBox(height: 18),
-              Divider(color: isDark ? AppColors.darkBorder : AppColors.lightBorder, height: 1),
-              const SizedBox(height: 18),
-
-              Row(children: [
-                _InlineStat(
-                  icon: Icons.inventory_2_rounded,
-                  label: 'Products',
-                  value: c.productsCount.toString(),
-                  color: AppColors.info,
+                const SizedBox(width: 4),
+                _ActionIcon(
+                  icon: Icons.delete_outline_rounded,
+                  color: AppColors.danger,
+                  onTap: widget.onDelete,
                 ),
-                const SizedBox(width: 20),
-                _LastScanStat(competitor: c),
-                const Spacer(),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: _hovering
-                      ? _HoverActions(
-                          key: const ValueKey('actions'),
-                          onScan: widget.onScan,
-                          onView: widget.onTap,
-                          onDelete: widget.onDelete,
-                        )
-                      : const SizedBox.shrink(key: ValueKey('empty')),
-                ),
-              ]),
-            ],
-          ),
+              ])
+            else
+              const SizedBox(width: 40),
+          ]),
         ),
       ),
     );
   }
 }
 
-// ============================================================
-// LAST SCAN STAT WITH PROGRESS RING
-// ============================================================
-class _LastScanStat extends StatelessWidget {
-  final Competitor competitor;
-  const _LastScanStat({required this.competitor});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final needsUrgent = competitor.needsUrgentScan;
-    final color = needsUrgent ? AppColors.danger : AppColors.warning;
-
-    double progress = 1.0;
-    if (competitor.lastScanAt != null) {
-      final daysAgo = DateTime.now().difference(competitor.lastScanAt!).inDays;
-      progress = (1.0 - (daysAgo / 14)).clamp(0.0, 1.0);
-    } else {
-      progress = 0.0;
-    }
-
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      SizedBox(
-        width: 20,
-        height: 20,
-        child: Stack(children: [
-          Container(
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              shape: BoxShape.circle,
-            ),
-          ),
-          CustomPaint(
-            painter: _RingPainter(progress: progress, color: color),
-            size: const Size(20, 20),
-          ),
-        ]),
-      ),
-      const SizedBox(width: 8),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Last scan',
-              style: TextStyle(
-                fontSize: 10,
-                color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                fontWeight: FontWeight.w500,
-                letterSpacing: 0.3,
-              )),
-          Text(
-            competitor.lastScanAt != null
-                ? timeago.format(competitor.lastScanAt!)
-                : 'Not scanned yet',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-            ),
-          ),
-        ],
-      ),
-    ]);
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  final double progress;
-  final Color color;
-
-  _RingPainter({required this.progress, required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 2;
-
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..color = color.withOpacity(0.2)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -3.14159 / 2,
-      2 * 3.14159 * progress,
-      false,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _RingPainter old) =>
-      old.progress != progress || old.color != color;
-}
-
-// ============================================================
-// HOVER ACTIONS (Scan, View, Delete)
-// ============================================================
-class _HoverActions extends StatelessWidget {
-  final VoidCallback onScan;
-  final VoidCallback onView;
-  final VoidCallback onDelete;
-
-  const _HoverActions({
-    super.key,
-    required this.onScan,
-    required this.onView,
-    required this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      _ActionButton(
-        icon: Icons.radar_rounded,
-        tooltip: 'Trigger AI Scan',
-        color: AppColors.success,
-        onTap: onScan,
-      ),
-      const SizedBox(width: 8),
-      _ActionButton(
-        icon: Icons.auto_awesome_rounded,
-        tooltip: 'View AI Insights',
-        color: AppColors.info,
-        onTap: onView,
-      ),
-      const SizedBox(width: 8),
-      _ActionButton(
-        icon: Icons.delete_outline_rounded,
-        tooltip: 'Delete',
-        color: AppColors.danger,
-        onTap: onDelete,
-      ),
-    ]);
-  }
-}
-
-class _ActionButton extends StatelessWidget {
+class _ActionIcon extends StatelessWidget {
   final IconData icon;
-  final String tooltip;
   final Color color;
   final VoidCallback onTap;
 
-  const _ActionButton({
+  const _ActionIcon({
     required this.icon,
-    required this.tooltip,
     required this.color,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 18),
-          ),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(6),
         ),
+        child: Icon(icon, color: color, size: 14),
       ),
     );
   }
 }
 
-// ============================================================
-// STATUS BADGE
-// ============================================================
 class _StatusBadge extends StatelessWidget {
   final Competitor competitor;
   const _StatusBadge({required this.competitor});
@@ -1524,12 +1254,12 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (competitor.needsUrgentScan) {
-      return _Badge(label: 'URGENT', color: AppColors.danger);
+      return const _Badge(label: 'URGENT', color: AppColors.danger);
     }
     if (competitor.isRecentlyScanned) {
-      return _Badge(label: 'FRESH', color: AppColors.success);
+      return const _Badge(label: 'FRESH', color: AppColors.success);
     }
-    return _Badge(label: 'ACTIVE', color: AppColors.info);
+    return const _Badge(label: 'ACTIVE', color: AppColors.info);
   }
 }
 
@@ -1541,98 +1271,43 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.15),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.3)),
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withOpacity(0.25)),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(label,
-            style: TextStyle(
-              color: color,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-            )),
-      ]),
+      child: Text(label,
+          style: TextStyle(
+            color: color,
+            fontSize: 9,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+          )),
     );
-  }
-}
-
-class _InlineStat extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color color;
-
-  const _InlineStat({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.12),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(icon, size: 14, color: color),
-      ),
-      const SizedBox(width: 8),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label,
-              style: TextStyle(
-                fontSize: 10,
-                color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                fontWeight: FontWeight.w500,
-                letterSpacing: 0.3,
-              )),
-          Text(value,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-              ),
-          ),
-        ],
-      ),
-    ]);
   }
 }
 
 class _FallbackAvatar extends StatelessWidget {
   final String name;
-  const _FallbackAvatar({required this.name});
+  final double size;
+  const _FallbackAvatar({required this.name, this.size = 32});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
         gradient: AppColors.primaryGradient,
-        borderRadius: BorderRadius.all(Radius.circular(13)),
+        borderRadius: BorderRadius.circular(size * 0.18),
       ),
       child: Center(
         child: Text(
           name.isNotEmpty ? name[0].toUpperCase() : '?',
-          style: const TextStyle(
+          style: TextStyle(
             color: Colors.white,
-            fontSize: 22,
+            fontSize: size * 0.45,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -1652,73 +1327,50 @@ class _EmptyCompetitorsState extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return GlassCard(
-      padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 32),
+      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
       animate: false,
       child: Column(children: [
-        Stack(alignment: Alignment.center, children: [
-          Container(
-            width: 120,
-            height: 120,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [
-                AppColors.darkAccent.withOpacity(0.15),
-                AppColors.purple.withOpacity(0.1),
-              ]),
-              shape: BoxShape.circle,
-            ),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: AppColors.primaryGradient,
+            borderRadius: BorderRadius.circular(16),
           ),
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              gradient: AppColors.primaryGradient,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.darkAccent.withOpacity(0.4),
-                  blurRadius: 32,
-                  offset: const Offset(0, 12),
-                ),
-              ],
-            ),
-            child: const Icon(Icons.storefront_rounded,
-                color: Colors.white, size: 40),
-          ),
-        ]),
-        const SizedBox(height: 32),
+          child: const Icon(Icons.storefront_rounded,
+              color: Colors.white, size: 32),
+        ),
+        const SizedBox(height: 24),
         Text('No competitors yet',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
-                  letterSpacing: -0.5,
                 )),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
+          constraints: const BoxConstraints(maxWidth: 400),
           child: Text(
             'Add your first competitor to start tracking their products, prices, and strategic AI insights automatically.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                  height: 1.6,
+                  height: 1.5,
+                  fontSize: 13,
                 ),
           ),
         ),
-        const SizedBox(height: 36),
-        GradientButton(
-          text: 'Add Your First Competitor',
-          icon: Icons.add_rounded,
-          height: 52,
-          onPressed: onAdd,
-        ),
-        const SizedBox(height: 28),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 24,
-          runSpacing: 12,
-          children: [
-            _FeatureHint(icon: Icons.radar_rounded, text: 'Automated AI Scraping'),
-            _FeatureHint(icon: Icons.auto_awesome_rounded, text: 'Deep Strategy Analysis'),
-            _FeatureHint(icon: Icons.trending_up_rounded, text: 'Real-time Price Tracking'),
-          ],
+        const SizedBox(height: 24),
+        SizedBox(
+          height: 40,
+          child: ElevatedButton.icon(
+            onPressed: onAdd,
+            icon: const Icon(Icons.add_rounded, size: 16),
+            label: const Text('Add Your First Competitor', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
         ),
       ]),
     );
@@ -1737,106 +1389,51 @@ class _NoResultsState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
       child: GlassCard(
-        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 32),
+        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
         animate: false,
         child: Column(children: [
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.warning.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(16),
+              color: AppColors.warning.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(Icons.search_off_rounded,
-                color: AppColors.warning, size: 32),
+                color: AppColors.warning, size: 24),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           Text('No competitors found',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   )),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             'No results for "$query"',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).brightness == Brightness.dark
                       ? AppColors.darkSecondary
                       : AppColors.lightSecondary,
+                  fontSize: 13,
                 ),
           ),
-          const SizedBox(height: 24),
-          OutlinedButton.icon(
-            onPressed: onClear,
-            icon: const Icon(Icons.clear_rounded, size: 18),
-            label: const Text('Clear search'),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 36,
+            child: OutlinedButton.icon(
+              onPressed: onClear,
+              icon: const Icon(Icons.clear_rounded, size: 14),
+              label: const Text('Clear search', style: TextStyle(fontSize: 13)),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
             ),
           ),
         ]),
-      ),
-    );
-  }
-}
-
-class _FeatureHint extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  const _FeatureHint({required this.icon, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 14,
-          color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
-      const SizedBox(width: 6),
-      Text(text,
-          style: TextStyle(
-            fontSize: 12,
-            color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-            fontWeight: FontWeight.w500,
-          )),
-    ]);
-  }
-}
-
-// ============================================================
-// LOADING STATE
-// ============================================================
-class _LoadingState extends StatelessWidget {
-  const _LoadingState();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 60),
-          const ShimmerLoading(width: 200, height: 32, borderRadius: 10),
-          const SizedBox(height: 12),
-          const ShimmerLoading(width: 120, height: 16, borderRadius: 8),
-          const SizedBox(height: 32),
-          const ShimmerLoading(width: double.infinity, height: 52, borderRadius: 14),
-          const SizedBox(height: 32),
-          ...List.generate(
-            4,
-            (i) => Padding(
-              padding: EdgeInsets.only(bottom: 12),
-              child: ShimmerLoading(
-                width: double.infinity,
-                height: 140,
-                borderRadius: 20,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -1854,44 +1451,52 @@ class _ErrorState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(24),
         child: GlassCard(
           gradientBorder: AppColors.dangerGradient,
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.all(24),
           animate: false,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
+            constraints: const BoxConstraints(maxWidth: 400),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.danger.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(16),
+                  color: AppColors.danger.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Icon(Icons.cloud_off_rounded,
-                    color: AppColors.danger, size: 32),
+                    color: AppColors.danger, size: 24),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
               Text('Failed to load competitors',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       )),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(error,
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: Theme.of(context).brightness == Brightness.dark
                             ? AppColors.darkSecondary
                             : AppColors.lightSecondary,
+                        fontSize: 13,
                       ),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 24),
-              GradientButton(
-                text: 'Retry',
-                icon: Icons.refresh_rounded,
-                gradient: AppColors.dangerGradient,
-                onPressed: onRetry,
+              const SizedBox(height: 20),
+              SizedBox(
+                height: 36,
+                child: ElevatedButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh_rounded, size: 14),
+                  label: const Text('Retry', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  style: ElevatedButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
               ),
             ]),
           ),
@@ -1951,16 +1556,16 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
           SnackBar(
             content: Row(children: [
               const Icon(Icons.auto_awesome_rounded,
-                  color: AppColors.success, size: 20),
+                  color: AppColors.success, size: 18),
               const SizedBox(width: 10),
               Expanded(
                 child: Text('${_nameCtrl.text.trim()} added! AI Scraper will analyze it shortly.',
-                    style: const TextStyle(fontWeight: FontWeight.w500)),
+                    style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
               ),
             ]),
-            backgroundColor: AppColors.darkSurface,
+            backgroundColor: Theme.of(context).colorScheme.surface,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             duration: const Duration(seconds: 4),
           ),
         );
@@ -1986,10 +1591,10 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOutCubic,
         child: GlassCard(
-          padding: const EdgeInsets.all(28),
+          padding: const EdgeInsets.all(24),
           animate: false,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
+            constraints: const BoxConstraints(maxWidth: 440),
             child: Form(
               key: _formKey,
               child: Column(
@@ -1998,22 +1603,15 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                 children: [
                   Row(children: [
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         gradient: AppColors.primaryGradient,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.darkAccent.withOpacity(0.3),
-                            blurRadius: 14,
-                            offset: const Offset(0, 5),
-                          ),
-                        ],
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Icon(Icons.add_business_rounded,
-                          color: Colors.white, size: 22),
+                          color: Colors.white, size: 18),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2021,7 +1619,7 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                           Text('Add Competitor',
                               style: Theme.of(context)
                                   .textTheme
-                                  .titleLarge
+                                  .titleMedium
                                   ?.copyWith(fontWeight: FontWeight.w700)),
                           Text('Track products, prices & AI insights',
                               style: Theme.of(context)
@@ -2031,6 +1629,7 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                                     color: isDark
                                         ? AppColors.darkSecondary
                                         : AppColors.lightSecondary,
+                                    fontSize: 12,
                                   )),
                         ],
                       ),
@@ -2040,10 +1639,11 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                       icon: Icon(Icons.close_rounded,
                           color: isDark
                               ? AppColors.darkSecondary
-                              : AppColors.lightSecondary),
+                              : AppColors.lightSecondary,
+                          size: 18),
                     ),
                   ]),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 20),
                   _PremiumTextField(
                     controller: _nameCtrl,
                     label: 'Competitor Name',
@@ -2052,7 +1652,7 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                     validator: (v) =>
                         (v == null || v.trim().isEmpty) ? 'Name is required' : null,
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
                   _PremiumTextField(
                     controller: _websiteCtrl,
                     label: 'Website',
@@ -2060,7 +1660,7 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                     icon: Icons.language_rounded,
                     keyboardType: TextInputType.url,
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
                   _PremiumTextField(
                     controller: _shopifyCtrl,
                     label: 'Shopify Store URL (optional)',
@@ -2070,21 +1670,21 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                   ),
                   const SizedBox(height: 8),
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: AppColors.info.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: AppColors.info.withOpacity(0.2)),
                     ),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Icon(Icons.auto_awesome_rounded,
-                          color: AppColors.info, size: 16),
-                      const SizedBox(width: 10),
+                    child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(Icons.auto_awesome_rounded,
+                          color: AppColors.info, size: 14),
+                      SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Our AI will auto-detect the platform (Shopify, WooCommerce, etc.) and generate strategic insights automatically upon first scan.',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 11,
                             color: AppColors.info,
                             height: 1.4,
                             fontWeight: FontWeight.w500,
@@ -2094,45 +1694,45 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                     ]),
                   ),
                   if (_error != null) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: AppColors.danger.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: AppColors.danger.withOpacity(0.3)),
                       ),
                       child: Row(children: [
                         const Icon(Icons.error_outline_rounded,
-                            color: AppColors.danger, size: 16),
-                        const SizedBox(width: 10),
+                            color: AppColors.danger, size: 14),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(_error!,
                               style: const TextStyle(
-                                  color: AppColors.danger, fontSize: 13)),
+                                  color: AppColors.danger, fontSize: 12)),
                         ),
                       ]),
                     ),
                   ],
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   Row(children: [
                     Expanded(
                       child: OutlinedButton(
                         onPressed:
                             _isLoading ? null : () => Navigator.pop(context),
                         style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        child: const Text('Cancel'),
+                        child: const Text('Cancel', style: TextStyle(fontSize: 13)),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: SizedBox(
-                        height: 48,
+                        height: 40,
                         child: GradientButton(
                           text: _isLoading ? 'Adding...' : 'Add Competitor',
                           icon: _isLoading ? null : Icons.check_rounded,
@@ -2177,12 +1777,11 @@ class _PremiumTextField extends StatelessWidget {
       children: [
         Text(label,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-              letterSpacing: 0.1,
             )),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         TextFormField(
           controller: controller,
           keyboardType: keyboardType,
@@ -2191,43 +1790,42 @@ class _PremiumTextField extends StatelessWidget {
           autocorrect: false,
           autofillHints: const [],
           style: TextStyle(
-            fontSize: 14,
+            fontSize: 13,
             color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-            fontWeight: FontWeight.w500,
           ),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TextStyle(
               color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-              fontSize: 14,
+              fontSize: 13,
             ),
             prefixIcon: Icon(icon,
-                size: 18,
+                size: 16,
                 color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
             contentPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             filled: true,
             fillColor:
-                isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
+                isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
               borderSide: BorderSide(
                 color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
               ),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
               borderSide: BorderSide(
                 color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
               ),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
               borderSide:
                   const BorderSide(color: AppColors.darkAccent, width: 1.5),
             ),
             errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
               borderSide: const BorderSide(color: AppColors.danger),
             ),
           ),

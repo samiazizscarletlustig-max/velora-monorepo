@@ -4,7 +4,6 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/config/app_colors.dart';
 import '../../../../core/widgets/premium_widgets.dart';
@@ -13,8 +12,7 @@ import '../providers/notes_providers.dart';
 import '../../data/notes_repository.dart';
 
 // ═══════════════════════════════════════════════════════════
-// 📝 NOTES SCREEN — PERFECTION EDITION
-// Strategic knowledge base with premium editor.
+// 📝 NOTES SCREEN — LINEAR-INSPIRED REDESIGN
 // ═══════════════════════════════════════════════════════════
 class NotesScreen extends ConsumerStatefulWidget {
   const NotesScreen({super.key});
@@ -62,7 +60,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
     });
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: AnimatedGradientBackground(
         child: isMobile
             ? _MobileLayout(
@@ -88,7 +86,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
             : Row(children: [
                 if (_sidebarVisible)
                   SizedBox(
-                    width: 380,
+                    width: 320,
                     child: _Sidebar(
                       searchController: _searchController,
                       searchFocusNode: _searchFocusNode,
@@ -169,76 +167,76 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
       builder: (context) => Dialog(
         backgroundColor: Colors.transparent,
         child: GlassCard(
-          padding: const EdgeInsets.all(28),
+          padding: const EdgeInsets.all(20),
           animate: false,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppColors.danger.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(12),
+                  color: AppColors.danger.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.delete_outline_rounded, color: AppColors.danger, size: 22),
+                child: const Icon(Icons.delete_outline_rounded, color: AppColors.danger, size: 18),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Text(
                 'notes.delete_title'.tr(),
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
             ]),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             Text(
               'notes.delete_confirm'.tr(),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
-                borderRadius: BorderRadius.circular(10),
+                color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Row(children: [
-                Text(note.icon, style: const TextStyle(fontSize: 18)),
+                Text(note.icon, style: const TextStyle(fontSize: 16)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     note.title,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ]),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             Row(children: [
               Expanded(
                 child: OutlinedButton(
                   onPressed: () => Navigator.pop(context, false),
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
-                  child: Text('common.cancel'.tr()),
+                  child: Text('common.cancel'.tr(), style: const TextStyle(fontSize: 13)),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Container(
-                  height: 48,
+                  height: 36,
                   decoration: BoxDecoration(
                     gradient: AppColors.dangerGradient,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: TextButton(
                     onPressed: () => Navigator.pop(context, true),
                     style: TextButton.styleFrom(
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
-                    child: Text('common.delete'.tr(), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    child: Text('common.delete'.tr(), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   ),
                 ),
               ),
@@ -254,13 +252,13 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(children: [
-              const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 20),
-              const SizedBox(width: 10),
-              Text('notes.deleted_success'.tr(), style: const TextStyle(fontWeight: FontWeight.w500)),
+              const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 16),
+              const SizedBox(width: 8),
+              Text('notes.deleted_success'.tr(), style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
             ]),
-            backgroundColor: AppColors.darkSurface,
+            backgroundColor: Theme.of(context).colorScheme.surface,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
         );
       }
@@ -295,17 +293,17 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
             Icon(
               updatedNote.isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
               color: updatedNote.isPinned ? AppColors.warning : AppColors.info,
-              size: 20,
+              size: 16,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Text(
               updatedNote.isPinned ? 'Note pinned' : 'Note unpinned',
-              style: const TextStyle(fontWeight: FontWeight.w500),
+              style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
             ),
           ]),
-          backgroundColor: AppColors.darkSurface,
+          backgroundColor: Theme.of(context).colorScheme.surface,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -314,7 +312,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 }
 
 // ═══════════════════════════════════════════════════════════
-// 📱 MOBILE LAYOUT (Collapsed sidebar)
+// 📱 MOBILE LAYOUT
 // ═══════════════════════════════════════════════════════════
 class _MobileLayout extends ConsumerStatefulWidget {
   final TextEditingController searchController;
@@ -430,9 +428,9 @@ class _MobileToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
         border: Border(
           bottom: BorderSide(
             color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
@@ -442,25 +440,22 @@ class _MobileToolbar extends StatelessWidget {
       child: Row(children: [
         IconButton(
           onPressed: onBack,
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const Icon(Icons.arrow_back_rounded, size: 18),
         ),
         const Spacer(),
-        if (isSaving)
-          const _AutoSaveIndicator()
-        else
-          const SizedBox.shrink(),
+        if (isSaving) const _AutoSaveIndicator(),
         const SizedBox(width: 8),
         IconButton(
           onPressed: onTogglePin,
-          icon: const Icon(Icons.push_pin_outlined),
+          icon: const Icon(Icons.push_pin_outlined, size: 18),
         ),
         IconButton(
           onPressed: onTogglePreview,
-          icon: Icon(isPreviewMode ? Icons.edit_rounded : Icons.visibility_rounded),
+          icon: Icon(isPreviewMode ? Icons.edit_rounded : Icons.visibility_rounded, size: 18),
         ),
         IconButton(
           onPressed: onDelete,
-          icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+          icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger, size: 18),
         ),
       ]),
     );
@@ -483,9 +478,9 @@ class _Toolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
         border: Border(
           bottom: BorderSide(
             color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
@@ -498,26 +493,27 @@ class _Toolbar extends StatelessWidget {
           icon: Icon(
             sidebarVisible ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
             color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
+            size: 18,
           ),
           tooltip: sidebarVisible ? 'Hide sidebar' : 'Show sidebar',
         ),
         const Spacer(),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
             color: AppColors.purple.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.purple.withOpacity(0.3)),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: AppColors.purple.withOpacity(0.25)),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.edit_note_rounded, size: 14, color: Color(0xFF8B5CF6)),
-            const SizedBox(width: 6),
-            const Text(
+          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.edit_note_rounded, size: 12, color: AppColors.purple),
+            SizedBox(width: 4),
+            Text(
               'Strategic Notes',
               style: TextStyle(
-                color: Color(0xFF8B5CF6),
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
+                color: AppColors.purple,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
                 letterSpacing: 0.3,
               ),
             ),
@@ -557,51 +553,46 @@ class _Sidebar extends ConsumerWidget {
     final selectedTag = ref.watch(notesSelectedTagProvider);
 
     return Container(
-      color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+      color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
       child: Column(children: [
-        // ═══ Header ═══
         Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  gradient: AppColors.pinkGradient,
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.purple.withOpacity(0.3),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  color: AppColors.purple.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(6),
                 ),
-                child: const Icon(Icons.sticky_note_2_rounded, color: Colors.white, size: 18),
+                child: const Icon(Icons.sticky_note_2_rounded, color: AppColors.purple, size: 14),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'notes.title'.tr(),
-                  style: GoogleFonts.sora(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                    color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ),
+              SizedBox(
+                height: 32,
+                child: ElevatedButton.icon(
+                  onPressed: onNewNote,
+                  icon: const Icon(Icons.add_rounded, size: 14),
+                  label: const Text('New', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
                   ),
                 ),
               ),
-              GradientButton(
-                text: 'New',
-                icon: Icons.add_rounded,
-                height: 36,
-                onPressed: onNewNote,
-              ),
             ]),
-            const SizedBox(height: 16),
-
-            // Search
-            _PremiumSearchBar(
+            const SizedBox(height: 12),
+            _SearchBar(
               controller: searchController,
               focusNode: searchFocusNode,
               onChanged: (value) {
@@ -613,21 +604,19 @@ class _Sidebar extends ConsumerWidget {
               },
               totalCount: filteredNotes.length,
             ),
-            const SizedBox(height: 12),
-
-            // View Mode Tabs
+            const SizedBox(height: 10),
             Row(children: [
               Expanded(
-                child: _PremiumTab(
+                child: _Tab(
                   label: 'notes.all'.tr(),
                   icon: Icons.notes_rounded,
                   isSelected: viewMode == 'all',
                   onTap: () => ref.read(notesViewModeProvider.notifier).state = 'all',
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Expanded(
-                child: _PremiumTab(
+                child: _Tab(
                   label: 'notes.pinned'.tr(),
                   icon: Icons.push_pin_rounded,
                   isSelected: viewMode == 'pinned',
@@ -635,14 +624,12 @@ class _Sidebar extends ConsumerWidget {
                 ),
               ),
             ]),
-
-            // Tags Filter
             if (allTags.isNotEmpty) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               SizedBox(
-                height: 36,
+                height: 32,
                 child: ListView(scrollDirection: Axis.horizontal, children: [
-                  _PremiumTagChip(
+                  _TagChip(
                     label: 'All',
                     isSelected: selectedTag == null,
                     onTap: () => ref.read(notesSelectedTagProvider.notifier).state = null,
@@ -650,7 +637,7 @@ class _Sidebar extends ConsumerWidget {
                   const SizedBox(width: 6),
                   ...allTags.map((tag) => Padding(
                         padding: const EdgeInsets.only(right: 6),
-                        child: _PremiumTagChip(
+                        child: _TagChip(
                           label: '#$tag',
                           isSelected: selectedTag == tag,
                           onTap: () => ref.read(notesSelectedTagProvider.notifier).state = tag,
@@ -661,37 +648,31 @@ class _Sidebar extends ConsumerWidget {
             ],
           ]),
         ),
-
-        // ═══ Notes List ═══
         Expanded(
           child: filteredNotes.isEmpty
               ? const _EmptyNotesList()
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                   itemCount: filteredNotes.length,
                   itemBuilder: (context, index) {
                     final note = filteredNotes[index];
                     final isSelected = selectedNote?.id == note.id;
-                    return _PremiumNoteCard(
-                      note: note,
-                      isSelected: isSelected,
-                      onTap: () => onNoteSelected(note),
-                    ).animate()
-                      .fadeIn(
-                        duration: 400.ms,
-                        delay: Duration(milliseconds: 50 * index),
-                      )
-                      .slideX(begin: -0.05, end: 0);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: _NoteCard(
+                        note: note,
+                        isSelected: isSelected,
+                        onTap: () => onNoteSelected(note),
+                      ),
+                    );
                   },
                 ),
         ),
-
-        // ═══ Stats Bar ═══
         statsAsync.whenOrNull(
           data: (stats) => Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
+              color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
               border: Border(
                 top: BorderSide(
                   color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
@@ -712,16 +693,16 @@ class _Sidebar extends ConsumerWidget {
 }
 
 // ═══════════════════════════════════════════════════════════
-// 🔍 PREMIUM SEARCH BAR
+// 🔍 SEARCH BAR
 // ═══════════════════════════════════════════════════════════
-class _PremiumSearchBar extends StatefulWidget {
+class _SearchBar extends StatefulWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
   final int totalCount;
 
-  const _PremiumSearchBar({
+  const _SearchBar({
     required this.controller,
     required this.focusNode,
     required this.onChanged,
@@ -730,10 +711,10 @@ class _PremiumSearchBar extends StatefulWidget {
   });
 
   @override
-  State<_PremiumSearchBar> createState() => _PremiumSearchBarState();
+  State<_SearchBar> createState() => _SearchBarState();
 }
 
-class _PremiumSearchBarState extends State<_PremiumSearchBar> {
+class _SearchBarState extends State<_SearchBar> {
   bool _focused = false;
 
   @override
@@ -745,10 +726,10 @@ class _PremiumSearchBarState extends State<_PremiumSearchBar> {
       onFocusChange: (f) => setState(() => _focused = f),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        height: 44,
+        height: 36,
         decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
-          borderRadius: BorderRadius.circular(12),
+          color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
+          borderRadius: BorderRadius.circular(6),
           border: Border.all(
             color: _focused
                 ? AppColors.purple
@@ -757,34 +738,29 @@ class _PremiumSearchBarState extends State<_PremiumSearchBar> {
           ),
         ),
         child: Row(children: [
-          const SizedBox(width: 12),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: Icon(
-              Icons.search_rounded,
-              key: ValueKey(_focused),
-              color: _focused
-                  ? AppColors.purple
-                  : (isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
-              size: 18,
-            ),
-          ),
           const SizedBox(width: 10),
+          Icon(
+            Icons.search_rounded,
+            color: _focused
+                ? AppColors.purple
+                : (isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
+            size: 14,
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: TextField(
               controller: widget.controller,
               focusNode: widget.focusNode,
               onChanged: widget.onChanged,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 12,
                 color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-                fontWeight: FontWeight.w500,
               ),
               decoration: InputDecoration(
                 border: InputBorder.none,
                 hintStyle: TextStyle(
                   color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                  fontSize: 14,
+                  fontSize: 12,
                 ),
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
@@ -793,35 +769,32 @@ class _PremiumSearchBarState extends State<_PremiumSearchBar> {
           ),
           if (hasQuery) ...[
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
               margin: const EdgeInsets.only(right: 4),
               decoration: BoxDecoration(
                 color: AppColors.purple.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
                 '${widget.totalCount}',
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: 10,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF8B5CF6),
+                  color: AppColors.purple,
                 ),
               ),
             ),
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                onTap: widget.onClear,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Icon(Icons.close_rounded,
-                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                      size: 16),
-                ),
+            GestureDetector(
+              onTap: widget.onClear,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Icon(Icons.close_rounded,
+                    color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                    size: 14),
               ),
             ),
           ] else
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
         ]),
       ),
     );
@@ -829,15 +802,15 @@ class _PremiumSearchBarState extends State<_PremiumSearchBar> {
 }
 
 // ═══════════════════════════════════════════════════════════
-// 🏷️ PREMIUM TAB
+// 🏷️ TAB
 // ═══════════════════════════════════════════════════════════
-class _PremiumTab extends StatelessWidget {
+class _Tab extends StatelessWidget {
   final String label;
   final IconData icon;
   final bool isSelected;
   final VoidCallback onTap;
 
-  const _PremiumTab({
+  const _Tab({
     required this.label,
     required this.icon,
     required this.isSelected,
@@ -851,37 +824,31 @@ class _PremiumTab extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(6),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.purple.withOpacity(0.15)
-                : (isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant),
-            borderRadius: BorderRadius.circular(10),
+            color: isSelected ? AppColors.purple.withOpacity(0.1) : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
             border: Border.all(
-              color: isSelected ? AppColors.purple.withOpacity(0.5) : Colors.transparent,
-              width: 1.5,
+              color: isSelected ? AppColors.purple.withOpacity(0.3) : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+              width: 1,
             ),
           ),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             Icon(
               icon,
-              size: 16,
-              color: isSelected
-                  ? AppColors.purple
-                  : (isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
+              size: 14,
+              color: isSelected ? AppColors.purple : (isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
             Text(
               label,
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: isSelected
-                    ? AppColors.purple
-                    : (isDark ? AppColors.darkPrimary : AppColors.lightPrimary),
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                color: isSelected ? AppColors.purple : (isDark ? AppColors.darkPrimary : AppColors.lightPrimary),
               ),
             ),
           ]),
@@ -892,14 +859,14 @@ class _PremiumTab extends StatelessWidget {
 }
 
 // ═══════════════════════════════════════════════════════════
-// 🏷️ PREMIUM TAG CHIP
+// 🏷️ TAG CHIP
 // ═══════════════════════════════════════════════════════════
-class _PremiumTagChip extends StatelessWidget {
+class _TagChip extends StatelessWidget {
   final String label;
   final bool isSelected;
   final VoidCallback onTap;
 
-  const _PremiumTagChip({
+  const _TagChip({
     required this.label,
     required this.isSelected,
     required this.onTap,
@@ -912,25 +879,24 @@ class _PremiumTagChip extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(6),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            gradient: isSelected ? AppColors.pinkGradient : null,
-            color: isSelected
-                ? null
-                : (isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant),
-            borderRadius: BorderRadius.circular(20),
+            color: isSelected ? AppColors.purple.withOpacity(0.15) : (isDark ? AppColors.darkSurface2 : AppColors.lightSurface2),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: isSelected ? AppColors.purple.withOpacity(0.3) : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+              width: 1,
+            ),
           ),
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: isSelected
-                  ? Colors.white
-                  : (isDark ? AppColors.darkPrimary : AppColors.lightPrimary),
+              color: isSelected ? AppColors.purple : (isDark ? AppColors.darkPrimary : AppColors.lightPrimary),
             ),
           ),
         ),
@@ -940,144 +906,128 @@ class _PremiumTagChip extends StatelessWidget {
 }
 
 // ═══════════════════════════════════════════════════════════
-// 📝 PREMIUM NOTE CARD
+// 📝 NOTE CARD
 // ═══════════════════════════════════════════════════════════
-class _PremiumNoteCard extends StatefulWidget {
+class _NoteCard extends StatefulWidget {
   final Note note;
   final bool isSelected;
   final VoidCallback onTap;
 
-  const _PremiumNoteCard({
+  const _NoteCard({
     required this.note,
     required this.isSelected,
     required this.onTap,
   });
 
   @override
-  State<_PremiumNoteCard> createState() => _PremiumNoteCardState();
+  State<_NoteCard> createState() => _NoteCardState();
 }
 
-class _PremiumNoteCardState extends State<_PremiumNoteCard> {
+class _NoteCardState extends State<_NoteCard> {
   bool _hovering = false;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovering = true),
-        onExit: (_) => setState(() => _hovering = false),
-        child: AnimatedScale(
-          scale: _hovering && !widget.isSelected ? 1.01 : 1.0,
-          duration: const Duration(milliseconds: 200),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: widget.onTap,
-              borderRadius: BorderRadius.circular(12),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: widget.isSelected
-                      ? AppColors.purple.withOpacity(0.12)
-                      : (_hovering
-                          ? (isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant)
-                          : Colors.transparent),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: widget.isSelected
-                        ? AppColors.purple.withOpacity(0.5)
-                        : (_hovering
-                            ? (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-                            : Colors.transparent),
-                    width: 1.5,
-                  ),
-                ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: widget.isSelected
-                            ? AppColors.purple.withOpacity(0.15)
-                            : (isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Center(
-                        child: Text(widget.note.icon, style: const TextStyle(fontSize: 16)),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(
-                          widget.note.title,
-                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-                              ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          widget.note.updatedAgoFormatted,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                          ),
-                        ),
-                      ]),
-                    ),
-                    if (widget.note.isPinned)
-                      Icon(Icons.push_pin_rounded, size: 16, color: AppColors.warning)
-                          .animate(onPlay: (c) => c.repeat(period: 2.seconds))
-                          .rotate(begin: -0.1, end: 0.1, duration: 500.ms)
-                          .then()
-                          .rotate(begin: 0.1, end: -0.1, duration: 500.ms),
-                  ]),
-                  const SizedBox(height: 8),
-                  Text(
-                    widget.note.autoSummary,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                      height: 1.4,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (widget.note.tags.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 4,
-                      runSpacing: 4,
-                      children: widget.note.tags.take(3).map((tag) {
-                        return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.purple.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            '#$tag',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF8B5CF6),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                ]),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovering = true),
+      onExit: (_) => setState(() => _hovering = false),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(6),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: widget.isSelected
+                  ? AppColors.purple.withOpacity(0.1)
+                  : (_hovering ? (isDark ? AppColors.darkSurface2 : AppColors.lightSurface2) : Colors.transparent),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: widget.isSelected
+                    ? AppColors.purple.withOpacity(0.3)
+                    : (_hovering ? (isDark ? AppColors.darkBorder : AppColors.lightBorder) : Colors.transparent),
+                width: 1,
               ),
             ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: widget.isSelected
+                        ? AppColors.purple.withOpacity(0.12)
+                        : (isDark ? AppColors.darkSurface2 : AppColors.lightSurface2),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Center(
+                    child: Text(widget.note.icon, style: const TextStyle(fontSize: 14)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(
+                      widget.note.title,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.note.updatedAgoFormatted,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                      ),
+                    ),
+                  ]),
+                ),
+                if (widget.note.isPinned)
+                  const Icon(Icons.push_pin_rounded, size: 12, color: AppColors.warning),
+              ]),
+              const SizedBox(height: 6),
+              Text(
+                widget.note.autoSummary,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                  height: 1.4,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (widget.note.tags.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: widget.note.tags.take(3).map((tag) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.purple.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        '#$tag',
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.purple,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ]),
           ),
         ),
       ),
@@ -1103,7 +1053,7 @@ class _MiniStat extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 14, color: color),
+      Icon(icon, size: 12, color: color),
       const SizedBox(width: 4),
       TweenAnimationBuilder<int>(
         tween: IntTween(begin: 0, end: value),
@@ -1112,10 +1062,9 @@ class _MiniStat extends StatelessWidget {
         builder: (context, v, _) => Text(
           v.toString(),
           style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
             color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ),
@@ -1158,13 +1107,13 @@ class _EditorPanel extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      color: isDark ? AppColors.darkBackground : AppColors.lightBackground,
+      color: isDark ? AppColors.darkSurface0 : AppColors.lightSurface0,
       child: Column(children: [
         if (!isMobile)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+              color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
               border: Border(
                 bottom: BorderSide(
                   color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
@@ -1172,114 +1121,103 @@ class _EditorPanel extends StatelessWidget {
               ),
             ),
             child: Row(children: [
-              _EditorActionButton(
+              _ActionButton(
                 icon: note.isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
                 label: note.isPinned ? 'Pinned' : 'Pin',
                 color: note.isPinned ? AppColors.warning : null,
                 onTap: onTogglePin,
               ),
-              const SizedBox(width: 8),
-
-              _EditorActionButton(
+              const SizedBox(width: 6),
+              _ActionButton(
                 icon: isPreviewMode ? Icons.edit_rounded : Icons.visibility_rounded,
                 label: isPreviewMode ? 'Edit' : 'Preview',
                 color: isPreviewMode ? AppColors.info : null,
                 onTap: onTogglePreview,
               ),
-
               const Spacer(),
-
               if (isSaving) const _AutoSaveIndicator(),
-
-              const SizedBox(width: 12),
-
+              const SizedBox(width: 10),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.success.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: AppColors.success.withOpacity(0.25)),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.text_fields_rounded, size: 12, color: AppColors.success),
+                  const Icon(Icons.text_fields_rounded, size: 10, color: AppColors.success),
                   const SizedBox(width: 4),
                   Text(
                     '${note.wordCount} words',
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 10,
                       fontWeight: FontWeight.w600,
                       color: AppColors.success,
                     ),
                   ),
                 ]),
               ),
-
-              const SizedBox(width: 12),
-
+              const SizedBox(width: 10),
               IconButton(
                 onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger, size: 20),
+                icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger, size: 16),
                 tooltip: 'common.delete'.tr(),
               ),
             ]),
           ),
-
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(32),
+            padding: const EdgeInsets.all(24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               TextField(
                 controller: titleController,
                 onChanged: onTitleChanged,
-                style: GoogleFonts.sora(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w700,
-                  color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-                  letterSpacing: -0.8,
-                  height: 1.2,
-                ),
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.5,
+                    ),
                 decoration: InputDecoration(
                   hintText: 'Untitled Note',
                   border: InputBorder.none,
-                  hintStyle: GoogleFonts.sora(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w700,
-                    color: (isDark ? AppColors.darkSecondary : AppColors.lightSecondary).withOpacity(0.4),
-                    letterSpacing: -0.8,
-                  ),
+                  hintStyle: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.5,
+                        color: (isDark ? AppColors.darkSecondary : AppColors.lightSecondary).withOpacity(0.4),
+                      ),
                 ),
                 maxLines: null,
               ),
-              const SizedBox(height: 12),
-
+              const SizedBox(height: 10),
               Row(children: [
                 Icon(Icons.access_time_rounded,
-                    size: 14,
+                    size: 12,
                     color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Text(
                   note.updatedAgoFormatted,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
                     color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
                 if (note.tags.isNotEmpty) ...[
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 12),
                   Wrap(
-                    spacing: 6,
+                    spacing: 4,
                     children: note.tags.map((tag) {
                       return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          gradient: AppColors.pinkGradient,
-                          borderRadius: BorderRadius.circular(6),
+                          color: AppColors.purple.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: AppColors.purple.withOpacity(0.25)),
                         ),
                         child: Text(
                           '#$tag',
                           style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
+                            color: AppColors.purple,
+                            fontSize: 10,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -1288,61 +1226,50 @@ class _EditorPanel extends StatelessWidget {
                   ),
                 ],
               ]),
-
-              const SizedBox(height: 24),
-
+              const SizedBox(height: 20),
               Container(
                 height: 1,
                 color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
               ),
-
-              const SizedBox(height: 24),
-
+              const SizedBox(height: 20),
               if (isPreviewMode)
                 MarkdownBody(
                   data: contentController.text,
                   styleSheet: MarkdownStyleSheet(
                     p: TextStyle(
-                      fontSize: 15,
-                      height: 1.7,
+                      fontSize: 13,
+                      height: 1.6,
                       color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
                     ),
-                    h1: GoogleFonts.sora(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-                    ),
-                    h2: GoogleFonts.sora(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-                    ),
-                    h3: GoogleFonts.sora(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-                    ),
+                    h1: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                    h2: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                    h3: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                     code: TextStyle(
-                      backgroundColor: isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
+                      backgroundColor: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
                       fontFamily: 'monospace',
-                      fontSize: 14,
+                      fontSize: 12,
                       color: AppColors.purple,
                     ),
                     codeblockDecoration: BoxDecoration(
-                      color: isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
-                      borderRadius: BorderRadius.circular(10),
+                      color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
+                      borderRadius: BorderRadius.circular(6),
                       border: Border.all(
                         color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
                       ),
                     ),
                     blockquoteDecoration: BoxDecoration(
                       color: AppColors.purple.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: AppColors.purple.withOpacity(0.3)),
                     ),
-                    // ✅ FIXED: WrapAlignment instead of TextAlign
                     blockquoteAlign: WrapAlignment.start,
-                    listBullet: const TextStyle(color: Color(0xFF8B5CF6)),
+                    listBullet: const TextStyle(color: AppColors.purple),
                   ),
                 )
               else
@@ -1350,15 +1277,15 @@ class _EditorPanel extends StatelessWidget {
                   controller: contentController,
                   onChanged: onContentChanged,
                   style: TextStyle(
-                    fontSize: 15,
-                    height: 1.7,
+                    fontSize: 13,
+                    height: 1.6,
                     color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
                   ),
                   decoration: InputDecoration(
                     hintText: 'Start writing your strategic note...',
                     border: InputBorder.none,
                     hintStyle: TextStyle(
-                      fontSize: 15,
+                      fontSize: 13,
                       color: (isDark ? AppColors.darkSecondary : AppColors.lightSecondary).withOpacity(0.5),
                     ),
                   ),
@@ -1382,26 +1309,26 @@ class _AutoSaveIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: AppColors.warning.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.warning.withOpacity(0.3)),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.warning.withOpacity(0.25)),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
+      child: const Row(mainAxisSize: MainAxisSize.min, children: [
         SizedBox(
-          width: 12,
-          height: 12,
+          width: 10,
+          height: 10,
           child: CircularProgressIndicator(
             strokeWidth: 2,
             valueColor: AlwaysStoppedAnimation<Color>(AppColors.warning),
           ),
         ),
-        const SizedBox(width: 6),
-        const Text(
+        SizedBox(width: 4),
+        Text(
           'Saving...',
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 10,
             fontWeight: FontWeight.w600,
             color: AppColors.warning,
           ),
@@ -1412,15 +1339,15 @@ class _AutoSaveIndicator extends StatelessWidget {
 }
 
 // ═══════════════════════════════════════════════════════════
-// 🔧 EDITOR ACTION BUTTON
+// 🔧 ACTION BUTTON
 // ═══════════════════════════════════════════════════════════
-class _EditorActionButton extends StatelessWidget {
+class _ActionButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color? color;
   final VoidCallback onTap;
 
-  const _EditorActionButton({
+  const _ActionButton({
     required this.icon,
     required this.label,
     this.color,
@@ -1436,20 +1363,20 @@ class _EditorActionButton extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(6),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: color?.withOpacity(0.1) ?? Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(6),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 16, color: buttonColor),
-            const SizedBox(width: 6),
+            Icon(icon, size: 14, color: buttonColor),
+            const SizedBox(width: 4),
             Text(
               label,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: buttonColor,
               ),
@@ -1472,52 +1399,26 @@ class _EmptyEditor extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Center(
       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Stack(alignment: Alignment.center, children: [
-          Container(
-            width: 120,
-            height: 120,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [
-                AppColors.purple.withOpacity(0.15),
-                AppColors.pink.withOpacity(0.1),
-              ]),
-              shape: BoxShape.circle,
-            ),
-          ).animate(onPlay: (c) => c.repeat(period: 3.seconds))
-           .scale(begin: const Offset(0.95, 0.95), end: const Offset(1.05, 1.05), duration: 1500.ms)
-           .then()
-           .scale(begin: const Offset(1.05, 1.05), end: const Offset(0.95, 0.95), duration: 1500.ms),
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              gradient: AppColors.pinkGradient,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.purple.withOpacity(0.4),
-                  blurRadius: 32,
-                  offset: const Offset(0, 12),
-                ),
-              ],
-            ),
-            child: const Icon(Icons.edit_note_rounded, color: Colors.white, size: 40),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.purple.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(12),
           ),
-        ]),
-        const SizedBox(height: 32),
+          child: const Icon(Icons.edit_note_rounded, color: AppColors.purple, size: 24),
+        ),
+        const SizedBox(height: 16),
         Text(
           'notes.no_note_selected'.tr(),
-          style: GoogleFonts.sora(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-            color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-            letterSpacing: -0.5,
-          ),
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Text(
           'notes.select_or_create'.tr(),
           style: TextStyle(
-            fontSize: 14,
+            fontSize: 12,
             color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
           ),
         ),
@@ -1535,24 +1436,21 @@ class _EmptyNotesList extends StatelessWidget {
     return Center(
       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [
-              AppColors.purple.withOpacity(0.15),
-              AppColors.pink.withOpacity(0.1),
-            ]),
-            shape: BoxShape.circle,
+            color: AppColors.purple.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(
             Icons.note_add_rounded,
-            size: 40,
+            size: 24,
             color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         Text(
           'notes.no_notes'.tr(),
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
         ),
@@ -1561,11 +1459,10 @@ class _EmptyNotesList extends StatelessWidget {
           'notes.create_first'.tr(),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                fontSize: 11,
               ),
         ),
       ]),
     );
   }
 }
-
-
