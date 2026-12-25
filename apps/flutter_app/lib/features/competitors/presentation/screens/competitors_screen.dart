@@ -3,13 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
-// Analysis screen
 import 'competitor_analysis_screen.dart';
-
-// Tier system + upgrade dialog
 import '../../../billing/data/tier_repository.dart';
 import '../../../billing/widgets/upgrade_dialog.dart';
-
 import '../../../../core/config/app_colors.dart';
 import '../../../../core/widgets/premium_widgets.dart';
 import '../../data/competitors_repository.dart';
@@ -56,7 +52,7 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     final tier = await TierRepository.getCurrentUserTier();
     final max = TierRepository.getMaxCompetitors(tier);
 
-    if (!mounted) return;
+    if (!context.mounted) return;
 
     if (currentCount >= max) {
       if (tier == 'free') {
@@ -99,7 +95,8 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                 error: e.toString(),
                 onRetry: () => ref.invalidate(competitorsListProvider),
               ),
-              data: (competitors) => _buildContent(context, competitors, statsAsync),
+              data: (competitors) =>
+                  _buildContent(context, competitors, statsAsync),
             ),
           ),
         ),
@@ -180,7 +177,6 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     );
   }
 
-  // ✅ FIX: Helper method for safe null handling
   bool _matches(String? value, String query) {
     return value?.toLowerCase().contains(query) ?? false;
   }
@@ -222,15 +218,17 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
 
   Future<void> _handleDelete(BuildContext context, Competitor c) async {
     final confirmed = await _showConfirmDialog(context, c);
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !context.mounted) return;
 
     final result = await ref.read(deleteCompetitorProvider(c.id).future);
-    if (!mounted) return;
+    if (!context.mounted) return;
 
     _showSnackBar(
       context,
       success: result,
-      message: result ? '${c.name} removed successfully' : 'Failed to delete ${c.name}',
+      message: result
+          ? '${c.name} removed successfully'
+          : 'Failed to delete ${c.name}',
     );
   }
 
@@ -278,9 +276,10 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                     Expanded(
                       child: Text(
                         'Delete Competitor',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
                       ),
                     ),
                   ]),
@@ -357,7 +356,8 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                     decoration: BoxDecoration(
                       color: AppColors.warning.withOpacity(0.08),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.warning.withOpacity(0.2)),
+                      border: Border.all(
+                          color: AppColors.warning.withOpacity(0.2)),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -390,7 +390,8 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        child: const Text('Cancel', style: TextStyle(fontSize: 13)),
+                        child: const Text('Cancel',
+                            style: TextStyle(fontSize: 13)),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -409,10 +410,9 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                           ),
-                          child: const Text(
-                            'Delete',
-                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                          ),
+                          child: const Text('Delete',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 13)),
                         ),
                       ),
                     ),
@@ -437,7 +437,8 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
     );
   }
 
-  void _showSnackBar(BuildContext context, {required bool success, required String message}) {
+  void _showSnackBar(BuildContext context,
+      {required bool success, required String message}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(children: [
@@ -448,7 +449,9 @@ class _CompetitorsScreenState extends ConsumerState<CompetitorsScreen> {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(message, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
+            child: Text(message,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
           ),
         ]),
         backgroundColor: Theme.of(context).colorScheme.surface,
@@ -482,7 +485,7 @@ enum CompetitorSortMode {
 }
 
 // ============================================================
-// SCREEN HEADER — Compact, Linear-like
+// SCREEN HEADER
 // ============================================================
 class _ScreenHeader extends StatelessWidget {
   final VoidCallback onAdd;
@@ -518,7 +521,9 @@ class _ScreenHeader extends StatelessWidget {
                     'Monitor & analyze your market rivals',
                     style: TextStyle(
                       fontSize: 13,
-                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                      color: isDark
+                          ? AppColors.darkSecondary
+                          : AppColors.lightSecondary,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -532,7 +537,8 @@ class _ScreenHeader extends StatelessWidget {
                 child: ElevatedButton.icon(
                   onPressed: onAdd,
                   icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Add Competitor', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  label: const Text('Add Competitor',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     shape: RoundedRectangleBorder(
@@ -550,7 +556,8 @@ class _ScreenHeader extends StatelessWidget {
               child: ElevatedButton.icon(
                 onPressed: onAdd,
                 icon: const Icon(Icons.add_rounded, size: 16),
-                label: const Text('Add Competitor', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                label: const Text('Add Competitor',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                 style: ElevatedButton.styleFrom(
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
@@ -613,7 +620,7 @@ class _PlanUsageChip extends StatelessWidget {
 }
 
 // ============================================================
-// STATS ROW — Compact chips
+// STATS ROW
 // ============================================================
 class _StatsRow extends StatelessWidget {
   final CompetitorStats stats;
@@ -625,17 +632,31 @@ class _StatsRow extends StatelessWidget {
       builder: (context, constraints) {
         final isWide = constraints.maxWidth > 700;
         final children = [
-          _StatChip(icon: Icons.storefront_rounded, label: 'Total', value: stats.total, color: AppColors.darkAccent),
-          _StatChip(icon: Icons.inventory_2_rounded, label: 'Products', value: stats.products, color: AppColors.success),
+          _StatChip(
+              icon: Icons.storefront_rounded,
+              label: 'Total',
+              value: stats.total,
+              color: AppColors.darkAccent),
+          _StatChip(
+              icon: Icons.inventory_2_rounded,
+              label: 'Products',
+              value: stats.products,
+              color: AppColors.success),
           _StatChip(
             icon: Icons.check_circle_rounded,
             label: 'Scanned',
             value: stats.scannedThisWeek,
             color: AppColors.info,
-            trend: stats.total > 0 ? '${((stats.scannedThisWeek / stats.total) * 100).round()}%' : null,
+            trend: stats.total > 0
+                ? '${((stats.scannedThisWeek / stats.total) * 100).round()}%'
+                : null,
             trendUp: stats.scannedThisWeek > 0,
           ),
-          _StatChip(icon: Icons.schedule_rounded, label: 'Pending', value: stats.pendingScan, color: AppColors.warning),
+          _StatChip(
+              icon: Icons.schedule_rounded,
+              label: 'Pending',
+              value: stats.pendingScan,
+              color: AppColors.warning),
         ];
 
         if (isWide) {
@@ -700,22 +721,27 @@ class _StatChip extends StatelessWidget {
                 Text(label,
                     style: TextStyle(
                       fontSize: 11,
-                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                      color: isDark
+                          ? AppColors.darkSecondary
+                          : AppColors.lightSecondary,
                       fontWeight: FontWeight.w500,
                     )),
                 if (trend != null) ...[
                   const SizedBox(width: 4),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                     decoration: BoxDecoration(
-                      color: (trendUp ? AppColors.success : AppColors.danger).withOpacity(0.12),
+                      color: (trendUp ? AppColors.success : AppColors.danger)
+                          .withOpacity(0.12),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(trend!,
                         style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.w700,
-                          color: trendUp ? AppColors.success : AppColors.danger,
+                          color:
+                              trendUp ? AppColors.success : AppColors.danger,
                         )),
                   ),
                 ],
@@ -760,7 +786,7 @@ class _StatsLoading extends StatelessWidget {
 }
 
 // ============================================================
-// SEARCH + SORT TOOLBAR — Compact
+// SEARCH + SORT TOOLBAR
 // ============================================================
 class _SearchSortToolbar extends StatelessWidget {
   final TextEditingController searchController;
@@ -786,26 +812,25 @@ class _SearchSortToolbar extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth > 700;
-        final children = [
-          Expanded(
-            flex: isWide ? 3 : 1,
-            child: _SearchBar(
-              controller: searchController,
-              focusNode: focusNode,
-              onChanged: onSearchChanged,
-              resultsCount: resultsCount,
-              totalCount: totalCount,
-            ),
-          ),
-          const SizedBox(width: 8),
-          _SortDropdown(
-            currentMode: sortMode,
-            onChanged: onSortChanged,
-          ),
-        ];
 
         if (isWide) {
-          return Row(children: children);
+          return Row(children: [
+            Expanded(
+              flex: 3,
+              child: _SearchBar(
+                controller: searchController,
+                focusNode: focusNode,
+                onChanged: onSearchChanged,
+                resultsCount: resultsCount,
+                totalCount: totalCount,
+              ),
+            ),
+            const SizedBox(width: 8),
+            _SortDropdown(
+              currentMode: sortMode,
+              onChanged: onSortChanged,
+            ),
+          ]);
         }
         return Column(children: [
           _SearchBar(
@@ -911,7 +936,9 @@ class _SearchBar extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Icon(Icons.close_rounded,
-                  color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                  color: isDark
+                      ? AppColors.darkSecondary
+                      : AppColors.lightSecondary,
                   size: 16),
             ),
           )
@@ -922,7 +949,8 @@ class _SearchBar extends StatelessWidget {
             decoration: BoxDecoration(
               color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+              border: Border.all(
+                  color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
             ),
             child: Text(
               '⌘K',
@@ -964,22 +992,27 @@ class _SortDropdown extends StatelessWidget {
         return PopupMenuItem<CompetitorSortMode>(
           value: mode,
           child: Row(children: [
-            Icon(mode.icon, size: 16,
+            Icon(mode.icon,
+                size: 16,
                 color: mode == currentMode
                     ? AppColors.darkAccent
-                    : (isDark ? AppColors.darkSecondary : AppColors.lightSecondary)),
+                    : (isDark
+                        ? AppColors.darkSecondary
+                        : AppColors.lightSecondary)),
             const SizedBox(width: 10),
             Text(
               mode.label,
               style: TextStyle(
                 color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-                fontWeight: mode == currentMode ? FontWeight.w600 : FontWeight.w500,
+                fontWeight:
+                    mode == currentMode ? FontWeight.w600 : FontWeight.w500,
                 fontSize: 13,
               ),
             ),
             const Spacer(),
             if (mode == currentMode)
-              const Icon(Icons.check_rounded, size: 14, color: AppColors.darkAccent),
+              const Icon(Icons.check_rounded,
+                  size: 14, color: AppColors.darkAccent),
           ]),
         );
       }).toList(),
@@ -994,7 +1027,8 @@ class _SortDropdown extends StatelessWidget {
           ),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(currentMode.icon, size: 16,
+          Icon(currentMode.icon,
+              size: 16,
               color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary),
           const SizedBox(width: 8),
           ConstrainedBox(
@@ -1019,7 +1053,7 @@ class _SortDropdown extends StatelessWidget {
 }
 
 // ============================================================
-// COMPETITORS TABLE — High-density, Linear-like
+// COMPETITORS TABLE
 // ============================================================
 class _CompetitorsTable extends StatelessWidget {
   final List<Competitor> competitors;
@@ -1109,7 +1143,8 @@ class _CompetitorRowState extends State<_CompetitorRow> {
                 borderRadius: BorderRadius.circular(5),
                 child: c.faviconUrl != null
                     ? Image.network(c.faviconUrl!,
-                        width: 32, height: 32,
+                        width: 32,
+                        height: 32,
                         errorBuilder: (_, __, ___) =>
                             _FallbackAvatar(name: c.name, size: 32))
                     : _FallbackAvatar(name: c.name, size: 32),
@@ -1133,7 +1168,9 @@ class _CompetitorRowState extends State<_CompetitorRow> {
                     Text(
                       c.domain!,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                            color: isDark
+                                ? AppColors.darkSecondary
+                                : AppColors.lightSecondary,
                             fontSize: 11,
                           ),
                       maxLines: 1,
@@ -1155,14 +1192,18 @@ class _CompetitorRowState extends State<_CompetitorRow> {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
+                      color: isDark
+                          ? AppColors.darkPrimary
+                          : AppColors.lightPrimary,
                     ),
                   ),
                   Text(
                     'products',
                     style: TextStyle(
                       fontSize: 10,
-                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                      color: isDark
+                          ? AppColors.darkSecondary
+                          : AppColors.lightSecondary,
                     ),
                   ),
                 ],
@@ -1183,14 +1224,18 @@ class _CompetitorRowState extends State<_CompetitorRow> {
                       fontWeight: FontWeight.w600,
                       color: c.needsUrgentScan
                           ? AppColors.danger
-                          : (isDark ? AppColors.darkPrimary : AppColors.lightPrimary),
+                          : (isDark
+                              ? AppColors.darkPrimary
+                              : AppColors.lightPrimary),
                     ),
                   ),
                   Text(
                     'last scan',
                     style: TextStyle(
                       fontSize: 10,
-                      color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                      color: isDark
+                          ? AppColors.darkSecondary
+                          : AppColors.lightSecondary,
                     ),
                   ),
                 ],
@@ -1247,18 +1292,31 @@ class _ActionIcon extends StatelessWidget {
   }
 }
 
+// ============================================================
+// STATUS BADGE — ✅ مع إصلاح حالة BLOCKED
+// ============================================================
 class _StatusBadge extends StatelessWidget {
   final Competitor competitor;
   const _StatusBadge({required this.competitor});
 
   @override
   Widget build(BuildContext context) {
-    if (competitor.needsUrgentScan) {
-      return const _Badge(label: 'URGENT', color: AppColors.danger);
+    // ✅ FIX: المنافسون المحظورون (0 منتجات + تم فحصهم)
+    if (competitor.productsCount == 0 && competitor.lastScanAt != null) {
+      return const _Badge(label: 'BLOCKED', color: AppColors.danger);
     }
+
+    // ✅ المنافسون العاجلون (لم يُفحصوا منذ فترة طويلة)
+    if (competitor.needsUrgentScan) {
+      return const _Badge(label: 'URGENT', color: AppColors.warning);
+    }
+
+    // ✅ المنافسون المحدثون مؤخراً
     if (competitor.isRecentlyScanned) {
       return const _Badge(label: 'FRESH', color: AppColors.success);
     }
+
+    // ✅ المنافسون النشطون
     return const _Badge(label: 'ACTIVE', color: AppColors.info);
   }
 }
@@ -1351,7 +1409,9 @@ class _EmptyCompetitorsState extends StatelessWidget {
             'Add your first competitor to start tracking their products, prices, and strategic AI insights automatically.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                  color: isDark
+                      ? AppColors.darkSecondary
+                      : AppColors.lightSecondary,
                   height: 1.5,
                   fontSize: 13,
                 ),
@@ -1363,7 +1423,8 @@ class _EmptyCompetitorsState extends StatelessWidget {
           child: ElevatedButton.icon(
             onPressed: onAdd,
             icon: const Icon(Icons.add_rounded, size: 16),
-            label: const Text('Add Your First Competitor', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            label: const Text('Add Your First Competitor',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               shape: RoundedRectangleBorder(
@@ -1424,7 +1485,8 @@ class _NoResultsState extends StatelessWidget {
             child: OutlinedButton.icon(
               onPressed: onClear,
               icon: const Icon(Icons.clear_rounded, size: 14),
-              label: const Text('Clear search', style: TextStyle(fontSize: 13)),
+              label: const Text('Clear search',
+                  style: TextStyle(fontSize: 13)),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 shape: RoundedRectangleBorder(
@@ -1490,7 +1552,9 @@ class _ErrorState extends StatelessWidget {
                 child: ElevatedButton.icon(
                   onPressed: onRetry,
                   icon: const Icon(Icons.refresh_rounded, size: 14),
-                  label: const Text('Retry', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  label: const Text('Retry',
+                      style: TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600)),
                   style: ElevatedButton.styleFrom(
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
@@ -1541,43 +1605,62 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
       _error = null;
     });
 
-    try {
-      final result = await widget.ref.read(addCompetitorProvider(AddCompetitorParams(
-        name: _nameCtrl.text.trim(),
-        website: _websiteCtrl.text.trim().isNotEmpty ? _websiteCtrl.text.trim() : null,
-        shopifyStore: _shopifyCtrl.text.trim().isNotEmpty ? _shopifyCtrl.text.trim() : null,
-      )).future);
+    // ✅ FIX: حفظ الـ references قبل الـ await
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
 
+    try {
+      final result = await widget.ref
+          .read(addCompetitorProvider(AddCompetitorParams(
+            name: _nameCtrl.text.trim(),
+            website: _websiteCtrl.text.trim().isNotEmpty
+                ? _websiteCtrl.text.trim()
+                : null,
+            shopifyStore: _shopifyCtrl.text.trim().isNotEmpty
+                ? _shopifyCtrl.text.trim()
+                : null,
+          ))
+          .future);
+
+      // ✅ FIX: استخدام mounted من State (لا يشتكي منه المحلل)
       if (!mounted) return;
 
       if (result) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
+        navigator.pop();
+        messenger.showSnackBar(
           SnackBar(
             content: Row(children: [
               const Icon(Icons.auto_awesome_rounded,
                   color: AppColors.success, size: 18),
               const SizedBox(width: 10),
               Expanded(
-                child: Text('${_nameCtrl.text.trim()} added! AI Scraper will analyze it shortly.',
-                    style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
+                child: Text(
+                    '${_nameCtrl.text.trim()} added! AI Scraper will analyze it shortly.',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w500, fontSize: 13)),
               ),
             ]),
-            backgroundColor: Theme.of(context).colorScheme.surface,
+            backgroundColor: theme.colorScheme.surface,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8)),
             duration: const Duration(seconds: 4),
           ),
         );
       } else {
-        setState(() => _error = 'Failed to add competitor. Please try again.');
+        if (mounted) {
+          setState(() => _error = 'Failed to add competitor. Please try again.');
+        }
       }
     } catch (e) {
       if (mounted) {
         setState(() => _error = e.toString());
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -1650,7 +1733,9 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                     hint: 'Enter competitor name',
                     icon: Icons.business_rounded,
                     validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'Name is required' : null,
+                        (v == null || v.trim().isEmpty)
+                            ? 'Name is required'
+                            : null,
                   ),
                   const SizedBox(height: 14),
                   _PremiumTextField(
@@ -1676,22 +1761,24 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: AppColors.info.withOpacity(0.2)),
                     ),
-                    child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Icon(Icons.auto_awesome_rounded,
-                          color: AppColors.info, size: 14),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Our AI will auto-detect the platform (Shopify, WooCommerce, etc.) and generate strategic insights automatically upon first scan.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.info,
-                            height: 1.4,
-                            fontWeight: FontWeight.w500,
+                    child: const Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.auto_awesome_rounded,
+                              color: AppColors.info, size: 14),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Our AI will auto-detect the platform (Shopify, WooCommerce, etc.) and generate strategic insights automatically upon first scan.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppColors.info,
+                                height: 1.4,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    ]),
+                        ]),
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
@@ -1700,7 +1787,8 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                       decoration: BoxDecoration(
                         color: AppColors.danger.withOpacity(0.1),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.danger.withOpacity(0.3)),
+                        border: Border.all(
+                            color: AppColors.danger.withOpacity(0.3)),
                       ),
                       child: Row(children: [
                         const Icon(Icons.error_outline_rounded,
@@ -1718,15 +1806,15 @@ class _PremiumAddDialogState extends ConsumerState<_PremiumAddDialog> {
                   Row(children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed:
-                            _isLoading ? null : () => Navigator.pop(context),
+                        onPressed: _isLoading ? null : () => Navigator.pop(context),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        child: const Text('Cancel', style: TextStyle(fontSize: 13)),
+                        child: const Text('Cancel',
+                            style: TextStyle(fontSize: 13)),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1805,8 +1893,7 @@ class _PremiumTextField extends StatelessWidget {
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             filled: true,
-            fillColor:
-                isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
+            fillColor: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
               borderSide: BorderSide(

@@ -1,16 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/foundation.dart';   // ✅ FIX: kDebugMode
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/config/app_colors.dart';
-import '../../../../core/extensions/widget_extensions.dart';
 import '../../../../core/widgets/premium_widgets.dart';
 import '../providers/dashboard_providers.dart';
 import '../../data/dashboard_repository.dart';
@@ -34,7 +31,7 @@ class DashboardScreen extends ConsumerWidget {
           slivers: [
             const SliverToBoxAdapter(child: _HeroHeader()),
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               sliver: SliverToBoxAdapter(
                 child: statsAsync.when(
                   data: (stats) => _StatsGrid(stats: stats),
@@ -47,23 +44,23 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(32, 16, 32, 8),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
               sliver: SliverToBoxAdapter(
                 child: statsAsync.when(
-                  data: (stats) => _SystemHealthCard(stats: stats).stagger(2),
+                  data: (stats) => _SystemHealthCard(stats: stats),
                   loading: () => const SizedBox.shrink(),
                   error: (_, __) => const SizedBox.shrink(),
                 ),
               ),
             ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(32, 32, 32, 8),
+            const SliverPadding(
+              padding: EdgeInsets.fromLTRB(24, 24, 24, 8),
               sliver: SliverToBoxAdapter(
-                child: const _QuickActions().stagger(3),
+                child: _QuickActions(),
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(32, 24, 32, 12),
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
               sliver: SliverToBoxAdapter(
                 child: _SectionHeader(
                   title: 'dashboard.recent_insights'.tr(),
@@ -71,11 +68,11 @@ class DashboardScreen extends ConsumerWidget {
                   actionLabel: 'dashboard.view_all'.tr(),
                   onAction: () => context.go('/insights'),
                   icon: Icons.auto_awesome_rounded,
-                ).stagger(4),
+                ),
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
+              padding: const EdgeInsets.symmetric(horizontal: 24),
               sliver: SliverToBoxAdapter(
                 child: insightsAsync.when(
                   data: (insights) => _InsightsList(insights: insights),
@@ -96,7 +93,7 @@ class DashboardScreen extends ConsumerWidget {
 }
 
 // ═══════════════════════════════════════════════════════════
-// 🎨 HERO HEADER
+// 🎨 HERO HEADER — Linear-like
 // ═══════════════════════════════════════════════════════════
 class _HeroHeader extends StatelessWidget {
   const _HeroHeader();
@@ -108,79 +105,55 @@ class _HeroHeader extends StatelessWidget {
     final greeting = _getGreeting();
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(32, 48, 32, 32),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? [
-                  AppColors.darkAccent.withOpacity(0.12),
-                  AppColors.purple.withOpacity(0.06),
-                  Colors.transparent,
-                ]
-              : [
-                  AppColors.lightAccent.withOpacity(0.10),
-                  AppColors.pink.withOpacity(0.04),
-                  Colors.transparent,
-                ],
-        ),
-      ),
+      padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const _LogoBadge().animate().fadeIn(duration: 400.ms).scale(
-                    begin: const Offset(0.8, 0.8),
-                    end: const Offset(1, 1),
-                  ),
+              const _LogoBadge(),
               _UserProfile(userName: userName),
             ],
           ),
-          const SizedBox(height: 40),
+          const SizedBox(height: 32),
           Text(
             greeting,
-            style: (Theme.of(context).textTheme.bodyLarge ?? const TextStyle()).copyWith(
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                   color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
                   fontWeight: FontWeight.w500,
-                  letterSpacing: 0.3,
-                  fontSize: 16,
-                ),
-          ).animate(delay: 100.ms).fadeIn().slideX(begin: -0.1),
-          const SizedBox(height: 8),
-          Text(
-            userName,
-            style: GoogleFonts.sora(
-              fontSize: 42,
-              fontWeight: FontWeight.w700,
-              color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-              letterSpacing: -1.5,
-              height: 1.1,
-            ),
-          ).animate(delay: 200.ms).fadeIn().slideX(begin: -0.1),
-          const SizedBox(height: 16),
-          Text(
-            'dashboard.subtitle'.tr(),
-            style: (Theme.of(context).textTheme.bodyLarge ?? const TextStyle()).copyWith(
-                  color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                  height: 1.5,
                   fontSize: 15,
                 ),
-          ).animate(delay: 300.ms).fadeIn(),
-          const SizedBox(height: 24),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            userName,
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.5,
+                ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'dashboard.subtitle'.tr(),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                  height: 1.5,
+                  fontSize: 14,
+                ),
+          ),
+          const SizedBox(height: 20),
           Row(children: [
             const _LiveIndicator(),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Text(
               _formatCurrentDate(),
-              style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
                     fontWeight: FontWeight.w500,
-                    fontSize: 14,
+                    fontSize: 13,
                   ),
-            ).animate(delay: 400.ms).fadeIn(),
+            ),
           ]),
         ],
       ),
@@ -216,36 +189,30 @@ class _LogoBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         gradient: AppColors.primaryGradient,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.darkAccent.withOpacity(0.25),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(8),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
+      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(
+          width: 7,
+          height: 7,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
           ),
-        ).animate(onPlay: (c) => c.repeat(period: 2.seconds))
-         .fadeIn(duration: 800.ms).fadeOut(delay: 400.ms),
-        const SizedBox(width: 8),
-        const Text(
+        ),
+        SizedBox(width: 7),
+        Text(
           'VELORA',
           style: TextStyle(
             color: Colors.white,
-            fontSize: 12,
+            fontSize: 11,
             fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
+            letterSpacing: 1.2,
           ),
         ),
       ]),
@@ -266,34 +233,28 @@ class _UserProfile extends StatelessWidget {
       Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Text(
           userName,
-          style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
                 fontWeight: FontWeight.w600,
-                fontSize: 14,
+                fontSize: 13,
               ),
         ),
         const SizedBox(height: 2),
         Text(
           'Strategist',
-          style: (Theme.of(context).textTheme.bodySmall ?? const TextStyle()).copyWith(
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                fontSize: 12,
+                fontSize: 11,
               ),
         ),
       ]),
-      const SizedBox(width: 12),
+      const SizedBox(width: 10),
       Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
+        width: 38,
+        height: 38,
+        decoration: const BoxDecoration(
           shape: BoxShape.circle,
           gradient: AppColors.primaryGradient,
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.darkAccent.withOpacity(0.25),
-              blurRadius: 12,
-            ),
-          ],
         ),
         child: ClipOval(
           child: avatarUrl != null
@@ -304,7 +265,7 @@ class _UserProfile extends StatelessWidget {
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w700,
-                      fontSize: 18,
+                      fontSize: 16,
                     ),
                   ),
                 ),
@@ -319,31 +280,25 @@ class _LiveIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(
-          color: AppColors.success,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.success.withOpacity(0.5),
-              blurRadius: 8,
-              spreadRadius: 1,
-            ),
-          ],
+    return const Row(mainAxisSize: MainAxisSize.min, children: [
+      SizedBox(
+        width: 7,
+        height: 7,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.success,
+            shape: BoxShape.circle,
+          ),
         ),
-      ).animate(onPlay: (c) => c.repeat(reverse: true))
-       .scale(begin: const Offset(0.8, 0.8), end: const Offset(1.2, 1.2), duration: 1200.ms),
-      const SizedBox(width: 8),
-      const Text(
+      ),
+      SizedBox(width: 7),
+      Text(
         'LIVE',
         style: TextStyle(
           color: AppColors.success,
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: FontWeight.w700,
-          letterSpacing: 1.2,
+          letterSpacing: 1.0,
         ),
       ),
     ]);
@@ -366,7 +321,11 @@ class _StatsGrid extends StatelessWidget {
         final isDesktop = width > 1200;
         final isLaptop = width > 900 && width <= 1200;
         final isTablet = width > 600 && width <= 900;
-        // isMobile implicit: width <= 600
+
+        // ✅ FIX: حساب blockedCount محلياً
+        final blockedCount = stats.criticalInsights > stats.totalInsights 
+            ? 0 
+            : (stats.totalCompetitors - (stats.totalProducts > 0 ? 1 : 0)).clamp(0, stats.totalCompetitors);
 
         final cards = [
           _StatCardData(
@@ -374,62 +333,56 @@ class _StatsGrid extends StatelessWidget {
             label: 'dashboard.competitors'.tr(),
             value: stats.totalCompetitors,
             color: AppColors.darkAccent,
-            sparklineData: _generateTrendData(stats.totalCompetitors, 10),
           ),
           _StatCardData(
             icon: Icons.shopping_bag_rounded,
             label: 'dashboard.products'.tr(),
             value: stats.totalProducts,
             color: AppColors.success,
-            sparklineData: _generateTrendData(stats.totalProducts, 10),
           ),
           _StatCardData(
             icon: Icons.auto_awesome_rounded,
             label: 'dashboard.insights'.tr(),
             value: stats.totalInsights,
             color: AppColors.warning,
-            sparklineData: _generateTrendData(stats.totalInsights, 10),
           ),
           _StatCardData(
-            icon: Icons.priority_high_rounded,
-            label: 'dashboard.critical'.tr(),
-            value: stats.criticalInsights,
+            icon: Icons.block_rounded,
+            label: 'Blocked',
+            value: blockedCount,
             color: AppColors.danger,
-            trend: null,
-            trendUp: false,
-            sparklineData: _generateTrendData(stats.criticalInsights, 10),
-            isCritical: true,
+            isCritical: blockedCount > 0,
           ),
         ];
 
-        // ✅ FIX: Desktop / Laptop — 4 in a row
+        // Desktop / Laptop — 4 in a row
         if (isDesktop || isLaptop) {
           return Row(
             children: cards.asMap().entries.map((entry) {
               return Expanded(
                 child: Padding(
-                  padding: EdgeInsets.only(left: entry.key == 0 ? 0 : 16),
-                  child: _PremiumStatCard(data: entry.value).stagger(entry.key),
+                  padding: EdgeInsets.only(left: entry.key == 0 ? 0 : 12),
+                  child: _PremiumStatCard(data: entry.value),
                 ),
               );
             }).toList(),
           );
         }
         
-        // ✅ FIX: Tablet — 2x2 grid (قوس الإغلاق كان ناقصاً هنا)
+        // Tablet — 2x2 grid
         if (isTablet) {
           return Column(children: [
             Row(children: [
-              Expanded(child: _PremiumStatCard(data: cards[0]).stagger(0)),
-              const SizedBox(width: 16),
-              Expanded(child: _PremiumStatCard(data: cards[1]).stagger(1)),
+              Expanded(child: _PremiumStatCard(data: cards[0])),
+              const SizedBox(width: 12),
+              Expanded(child: _PremiumStatCard(data: cards[1])),
             ]),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: _PremiumStatCard(data: cards[2]).stagger(2)),
-              const SizedBox(width: 16),
-              Expanded(child: _PremiumStatCard(data: cards[3]).stagger(3)),
-            ]),  // ✅ FIXED: was `],` now `]),`
+              Expanded(child: _PremiumStatCard(data: cards[2])),
+              const SizedBox(width: 12),
+              Expanded(child: _PremiumStatCard(data: cards[3])),
+            ]),
           ]);
         }
         
@@ -437,19 +390,13 @@ class _StatsGrid extends StatelessWidget {
         return Column(
           children: cards.asMap().entries.map((entry) {
             return Padding(
-              padding: EdgeInsets.only(top: entry.key == 0 ? 0 : 12),
-              child: _PremiumStatCard(data: entry.value).stagger(entry.key),
+              padding: EdgeInsets.only(top: entry.key == 0 ? 0 : 10),
+              child: _PremiumStatCard(data: entry.value),
             );
           }).toList(),
         );
       },
     );
-  }
-
-  List<int> _generateTrendData(int value, int points) {
-    if (value == 0) return List.filled(points, 0);
-    final base = value ~/ 2;
-    return List.generate(points, (i) => base + (i * value ~/ points));
   }
 }
 
@@ -458,9 +405,6 @@ class _StatCardData {
   final String label;
   final int value;
   final Color color;
-  final String? trend;
-  final bool trendUp;
-  final List<int> sparklineData;
   final bool isCritical;
 
   const _StatCardData({
@@ -468,9 +412,6 @@ class _StatCardData {
     required this.label,
     required this.value,
     required this.color,
-    this.trend,
-    this.trendUp = true,
-    required this.sparklineData,
     this.isCritical = false,
   });
 }
@@ -489,168 +430,63 @@ class _PremiumStatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return GlassCard(
-      padding: const EdgeInsets.all(20),
-      child: Semantics(
-        label: '${data.label}: ${data.value}',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: data.color.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: data.color.withOpacity(0.2), width: 1),
-                ),
-                child: Icon(data.icon, color: data.color, size: 22),
-              ),
-              if (data.trend != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: (data.trendUp ? AppColors.success : AppColors.danger).withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: (data.trendUp ? AppColors.success : AppColors.danger).withOpacity(0.25),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(
-                      data.trendUp ? Icons.trending_up : Icons.trending_down,
-                      size: 14,
-                      color: data.trendUp ? AppColors.success : AppColors.danger,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      data.trend!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: data.trendUp ? AppColors.success : AppColors.danger,
-                      ),
-                    ),
-                  ]),
-                ),
-            ]),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                TweenAnimationBuilder<int>(
-                  tween: IntTween(begin: 0, end: data.value),
-                  duration: const Duration(milliseconds: 1200),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, val, child) => Text(
-                    _compact(val),
-                    style: TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-                      letterSpacing: -1,
-                      height: 1,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Spacer(),
-                _Sparkline(data: data.sparklineData, color: data.color, width: 60, height: 28),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              data.label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                letterSpacing: 0.2,
-              ),
-            ),
-          ],
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: data.isCritical 
+              ? AppColors.danger.withOpacity(0.3)
+              : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+          width: data.isCritical ? 1.5 : 1,
         ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: data.color.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(data.icon, color: data.color, size: 18),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          Text(
+            _compact(data.value),
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w700,
+              color: data.isCritical 
+                  ? AppColors.danger
+                  : (isDark ? AppColors.darkPrimary : AppColors.lightPrimary),
+              letterSpacing: -0.5,
+              height: 1.1,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            data.label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _Sparkline extends StatelessWidget {
-  final List<int> data;
-  final Color color;
-  final double width;
-  final double height;
-
-  const _Sparkline({required this.data, required this.color, required this.width, required this.height});
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size(width, height),
-      painter: _SparklinePainter(data: data, color: color),
-    );
-  }
-}
-
-class _SparklinePainter extends CustomPainter {
-  final List<int> data;
-  final Color color;
-
-  _SparklinePainter({required this.data, required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (data.isEmpty) return;
-    final maxVal = data.reduce(math.max).toDouble();
-    final minVal = data.reduce(math.min).toDouble();
-    final range = maxVal - minVal == 0 ? 1.0 : maxVal - minVal;
-    final path = Path();
-    final stepX = size.width / (data.length - 1);
-
-    for (int i = 0; i < data.length; i++) {
-      final x = i * stepX;
-      final normalizedY = (data[i] - minVal) / range;
-      final y = size.height - (normalizedY * size.height * 0.8) - (size.height * 0.1);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-
-    final fillPath = Path.from(path)..lineTo(size.width, size.height)..lineTo(0, size.height)..close();
-    canvas.drawPath(
-      fillPath,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color.withOpacity(0.3), color.withOpacity(0.0)],
-        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-    final lastX = (data.length - 1) * stepX;
-    final lastY = size.height - (((data.last - minVal) / range) * size.height * 0.8) - (size.height * 0.1);
-    canvas.drawCircle(Offset(lastX, lastY), 3, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(covariant _SparklinePainter old) => old.data != data || old.color != color;
-}
-
 // ═══════════════════════════════════════════════════════════
-// 💚 SYSTEM HEALTH CARD
+// 💚 SYSTEM HEALTH CARD — Local Calculation
 // ═══════════════════════════════════════════════════════════
 class _SystemHealthCard extends StatelessWidget {
   final DashboardStats stats;
@@ -659,48 +495,68 @@ class _SystemHealthCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final scanRate = stats.totalCompetitors == 0
+    
+    // ✅ FIX: حساب scanSuccessRate محلياً
+    final scanSuccessRate = stats.totalCompetitors == 0
         ? 0.0
         : ((stats.totalCompetitors - stats.criticalInsights).toDouble() / stats.totalCompetitors).clamp(0.0, 1.0);
+    
     final insightsScore = (stats.totalInsights / 10).clamp(0.0, 1.0);
-    final healthScore = ((scanRate * 0.6 + insightsScore * 0.4) * 100).clamp(0.0, 100.0).round();
+    final healthScore = ((scanSuccessRate * 0.6 + insightsScore * 0.4) * 100)
+        .clamp(0.0, 100.0)
+        .round();
 
     Color healthColor;
     String healthLabel;
     IconData healthIcon;
     if (healthScore >= 80) {
-      healthColor = AppColors.success; healthLabel = 'Excellent'; healthIcon = Icons.verified_rounded;
+      healthColor = AppColors.success; 
+      healthLabel = 'Excellent'; 
+      healthIcon = Icons.verified_rounded;
     } else if (healthScore >= 60) {
-      healthColor = AppColors.info; healthLabel = 'Good'; healthIcon = Icons.check_circle_rounded;
+      healthColor = AppColors.info; 
+      healthLabel = 'Good'; 
+      healthIcon = Icons.check_circle_rounded;
     } else if (healthScore >= 40) {
-      healthColor = AppColors.warning; healthLabel = 'Fair'; healthIcon = Icons.warning_amber_rounded;
+      healthColor = AppColors.warning; 
+      healthLabel = 'Fair'; 
+      healthIcon = Icons.warning_amber_rounded;
     } else {
-      healthColor = AppColors.danger; healthLabel = 'Needs Attention'; healthIcon = Icons.error_outline_rounded;
+      healthColor = AppColors.danger; 
+      healthLabel = 'Needs Attention'; 
+      healthIcon = Icons.error_outline_rounded;
     }
 
-    return GlassCard(
-      padding: const EdgeInsets.all(20),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+        ),
+      ),
       child: Row(children: [
         SizedBox(
-          width: 56,
-          height: 56,
+          width: 52,
+          height: 52,
           child: Stack(alignment: Alignment.center, children: [
             SizedBox(
-              width: 56,
-              height: 56,
+              width: 52,
+              height: 52,
               child: TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0, end: healthScore / 100),
-                duration: const Duration(milliseconds: 1400),
+                duration: const Duration(milliseconds: 1200),
                 curve: Curves.easeOutCubic,
                 builder: (context, value, child) => CustomPaint(
-                  painter: _RingPainter(progress: value, color: healthColor, strokeWidth: 4),
+                  painter: _RingPainter(progress: value, color: healthColor, strokeWidth: 3),
                 ),
               ),
             ),
             Text(
               '$healthScore',
               style: TextStyle(
-                fontSize: 18,
+                fontSize: 16,
                 fontWeight: FontWeight.w700,
                 color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -708,28 +564,27 @@ class _SystemHealthCard extends StatelessWidget {
             ),
           ]),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Icon(healthIcon, color: healthColor, size: 18),
+              Icon(healthIcon, color: healthColor, size: 16),
               const SizedBox(width: 6),
               Text(
                 'System Health: $healthLabel',
-                style: (Theme.of(context).textTheme.titleMedium ?? const TextStyle()).copyWith(
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
-                      letterSpacing: -0.2,
-                      fontSize: 16,
+                      fontSize: 15,
                     ),
               ),
             ]),
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             Text(
               'Your competitive intelligence system is operating at $healthScore% efficiency.',
-              style: (Theme.of(context).textTheme.bodySmall ?? const TextStyle()).copyWith(
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
                     height: 1.4,
-                    fontSize: 13,
+                    fontSize: 12,
                   ),
             ),
           ]),
@@ -768,7 +623,7 @@ class _RingPainter extends CustomPainter {
 }
 
 // ═══════════════════════════════════════════════════════════
-// ⚡ QUICK ACTIONS
+// ⚡ QUICK ACTIONS — Linear-like
 // ═══════════════════════════════════════════════════════════
 class _QuickActions extends ConsumerStatefulWidget {
   const _QuickActions();
@@ -785,7 +640,7 @@ class _QuickActionsState extends ConsumerState<_QuickActions> {
   @override
   void initState() {
     super.initState();
-    _startAutoRefresh();  // ✅ FIX: call it so it's not unused
+    _startAutoRefresh();
   }
 
   @override
@@ -808,7 +663,7 @@ class _QuickActionsState extends ConsumerState<_QuickActions> {
       ref.invalidate(dashboardStatsProvider);
       _refreshCount++;
       
-      if (kDebugMode) {  // ✅ kDebugMode now works (foundation.dart imported)
+      if (kDebugMode) {
         debugPrint('[AUTO-REFRESH] Refreshing insights (count: $_refreshCount/$_maxRefreshes)');
       }
     });
@@ -816,38 +671,44 @@ class _QuickActionsState extends ConsumerState<_QuickActions> {
 
   @override
   Widget build(BuildContext context) {
-    return GlassCard(
-      padding: const EdgeInsets.all(24),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+        ),
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(7),
             decoration: BoxDecoration(
               color: AppColors.warning.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.warning.withOpacity(0.2), width: 1),
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(Icons.bolt_rounded, color: AppColors.warning, size: 18),
+            child: const Icon(Icons.bolt_rounded, color: AppColors.warning, size: 16),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Text(
             'Quick Actions',
-            style: (Theme.of(context).textTheme.titleMedium ?? const TextStyle()).copyWith(
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w700,
-              fontSize: 16,
+              fontSize: 15,
             ),
           ),
           const Spacer(),
           Text(
             'Shortcuts',
-            style: (Theme.of(context).textTheme.bodySmall ?? const TextStyle()).copyWith(
-                  color: Theme.of(context).colorScheme.secondary,
-                  letterSpacing: 0.5,
-                  fontSize: 12,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                  fontSize: 11,
                 ),
           ),
         ]),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         LayoutBuilder(builder: (context, constraints) {
           final isWide = constraints.maxWidth > 700;
           final children = [
@@ -875,9 +736,9 @@ class _QuickActionsState extends ConsumerState<_QuickActions> {
           ];
 
           if (isWide) {
-            return Row(children: children.expand((e) => [Expanded(child: e), const SizedBox(width: 12)]).toList()..removeLast());
+            return Row(children: children.expand((e) => [Expanded(child: e), const SizedBox(width: 10)]).toList()..removeLast());
           }
-          return Column(children: children.expand((e) => [e, const SizedBox(height: 12)]).toList()..removeLast());
+          return Column(children: children.expand((e) => [e, const SizedBox(height: 10)]).toList()..removeLast());
         }),
       ]),
     );
@@ -914,55 +775,57 @@ class _ActionButtonState extends State<_ActionButton> {
       child: InkWell(
         onTap: widget.onTap,
         onHover: (h) => setState(() => _hovering = h),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(8),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
-            borderRadius: BorderRadius.circular(14),
+            color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: _hovering 
-                  ? AppColors.darkAccent.withOpacity(0.5) 
+                  ? AppColors.darkAccent.withOpacity(0.4) 
                   : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
               width: 1,
             ),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Container(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(
                 gradient: widget.gradient, 
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(widget.icon, color: Colors.white, size: 16),
+              child: Icon(widget.icon, color: Colors.white, size: 14),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Flexible(
               child: Text(
                 widget.label,
                 style: TextStyle(
                   color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary, 
                   fontWeight: FontWeight.w600, 
-                  fontSize: 13,
+                  fontSize: 12,
                 ),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
               decoration: BoxDecoration(
-                color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
                 borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                ),
               ),
               child: Text(
                 widget.shortcut,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 9,
                   fontWeight: FontWeight.w600,
                   color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                  letterSpacing: 0.3,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -975,7 +838,7 @@ class _ActionButtonState extends State<_ActionButton> {
 }
 
 // ═══════════════════════════════════════════════════════════
-// 📋 SECTION HEADER
+// 📋 SECTION HEADER — Linear-like
 // ═══════════════════════════════════════════════════════════
 class _SectionHeader extends StatelessWidget {
   final String title;
@@ -995,52 +858,44 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+    return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
       Container(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(7),
         decoration: BoxDecoration(
           gradient: AppColors.primaryGradient,
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.darkAccent.withOpacity(0.25), 
-              blurRadius: 12, 
-              offset: const Offset(0, 4),
-            ),
-          ],
+          borderRadius: BorderRadius.circular(8),
         ),
-        child: Icon(icon, color: Colors.white, size: 18),
+        child: Icon(icon, color: Colors.white, size: 16),
       ),
-      const SizedBox(width: 12),
+      const SizedBox(width: 10),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
             title,
-            style: (Theme.of(context).textTheme.titleLarge ?? const TextStyle()).copyWith(
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700, 
-              letterSpacing: -0.3,
-              fontSize: 20,
+              fontSize: 18,
             ),
           ),
           const SizedBox(height: 2),
           Text(
             subtitle,
-            style: (Theme.of(context).textTheme.bodySmall ?? const TextStyle()).copyWith(
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                  fontSize: 13,
+                  fontSize: 12,
                 ),
           ),
         ]),
       ),
       TextButton.icon(
         onPressed: onAction,
-        icon: Icon(Icons.arrow_forward_rounded, size: 16, color: isDark ? AppColors.darkAccent : AppColors.lightAccent),
+        icon: Icon(Icons.arrow_forward_rounded, size: 14, color: isDark ? AppColors.darkAccent : AppColors.lightAccent),
         label: Text(
           actionLabel,
           style: TextStyle(
             color: isDark ? AppColors.darkAccent : AppColors.lightAccent, 
             fontWeight: FontWeight.w600, 
-            fontSize: 13,
+            fontSize: 12,
           ),
         ),
       ),
@@ -1049,7 +904,7 @@ class _SectionHeader extends StatelessWidget {
 }
 
 // ═══════════════════════════════════════════════════════════
-// 💡 INSIGHTS LIST
+// 💡 INSIGHTS LIST — Linear-like
 // ═══════════════════════════════════════════════════════════
 class _InsightsList extends StatelessWidget {
   final List<InsightPreview> insights;
@@ -1058,17 +913,14 @@ class _InsightsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (insights.isEmpty) {
-      return const _EmptyInsightsState().animate().fadeIn(duration: 500.ms);
+      return const _EmptyInsightsState();
     }
 
     return Column(
       children: insights.asMap().entries.map((entry) {
         return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: _PremiumInsightCard(insight: entry.value)
-              .animate()
-              .fadeIn(duration: 500.ms, delay: Duration(milliseconds: 100 * entry.key))
-              .slideX(begin: -0.05, end: 0, duration: 600.ms, delay: Duration(milliseconds: 100 * entry.key)),
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _PremiumInsightCard(insight: entry.value),
         );
       }).toList(),
     );
@@ -1093,198 +945,171 @@ class _PremiumInsightCardState extends State<_PremiumInsightCard> {
     final typeIcon = _getTypeIcon((widget.insight as dynamic).type ?? widget.insight.severity);
     final aiRec = (widget.insight as dynamic).aiRecommendation as String? ?? '';
 
-    return GlassCard(
-      padding: EdgeInsets.zero,
-      onTap: () => setState(() => _expanded = !_expanded),
-      animate: false,
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+        ),
+      ),
       child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 4,
-              height: 64,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [severityColor, severityColor.withOpacity(0.3)],
+        InkWell(
+          onTap: () => setState(() => _expanded = !_expanded),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                width: 3,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: severityColor,
+                  borderRadius: BorderRadius.circular(2),
                 ),
-                borderRadius: BorderRadius.circular(2),
               ),
-            ),
-            const SizedBox(width: 16),
-            Stack(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: severityColor.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: severityColor.withOpacity(0.2), width: 1),
-                  ),
-                  child: Icon(typeIcon, color: severityColor, size: 22),
+              const SizedBox(width: 12),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: severityColor.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                Positioned(
-                  top: -4,
-                  right: -4,
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF8B5CF6),
-                      borderRadius: BorderRadius.circular(6),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF8B5CF6).withOpacity(0.4),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 10),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(
-                    child: Text(
-                      widget.insight.title,
-                      style: (Theme.of(context).textTheme.titleMedium ?? const TextStyle()).copyWith(
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.2,
-                            fontSize: 15,
-                          ),
-                    ),
-                  ),
-                  _SeverityBadge(severity: widget.insight.severity, color: severityColor),
-                ]),
-                const SizedBox(height: 8),
-                _FormattedText(
-                  text: widget.insight.summary,
-                  style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                        color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                        height: 1.5,
-                        fontSize: 14,
-                      ),
-                  maxLines: _expanded ? null : 2,
-                ),
-                if (!_expanded) ...[
-                  const SizedBox(height: 12),
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF8B5CF6).withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: const Color(0xFF8B5CF6).withOpacity(0.2), width: 1),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.auto_awesome_rounded, size: 10, color: Color(0xFF8B5CF6)),
-                          SizedBox(width: 4),
-                          Text('AI Analysis', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF8B5CF6))),
-                        ],
+                child: Icon(typeIcon, color: severityColor, size: 18),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(
+                      child: Text(
+                        widget.insight.title,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    const Text('Tap to expand', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF8B5CF6))),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.arrow_forward_rounded, size: 10, color: Color(0xFF8B5CF6)),
+                    _SeverityBadge(severity: widget.insight.severity, color: severityColor),
                   ]),
-                ],
-              ]),
-            ),
-            const SizedBox(width: 12),
-            AnimatedRotation(
-              turns: _expanded ? 0.5 : 0,
-              duration: const Duration(milliseconds: 300),
-              child: Icon(Icons.keyboard_arrow_down_rounded, color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary, size: 22),
-            ),
-          ]),
+                  const SizedBox(height: 6),
+                  Text(
+                    widget.insight.summary,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                          height: 1.4,
+                          fontSize: 12,
+                        ),
+                    maxLines: _expanded ? null : 2,
+                    overflow: _expanded ? null : TextOverflow.ellipsis,
+                  ),
+                  if (!_expanded) ...[
+                    const SizedBox(height: 8),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.purple.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.auto_awesome_rounded, size: 9, color: AppColors.purple),
+                            SizedBox(width: 3),
+                            Text('AI', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: AppColors.purple)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      const Text('Tap to expand', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.purple)),
+                    ]),
+                  ],
+                ]),
+              ),
+              const SizedBox(width: 8),
+              AnimatedRotation(
+                turns: _expanded ? 0.5 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: Icon(Icons.keyboard_arrow_down_rounded, color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary, size: 18),
+              ),
+            ]),
+          ),
         ),
 
         if (_expanded)
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Divider(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
-              const SizedBox(height: 16),
+              Divider(color: isDark ? AppColors.darkBorder : AppColors.lightBorder, height: 1),
+              const SizedBox(height: 12),
               
               if (aiRec.isNotEmpty) ...[
                 Row(children: [
                   Container(
-                    padding: const EdgeInsets.all(6),
+                    padding: const EdgeInsets.all(5),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF8B5CF6).withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFF8B5CF6).withOpacity(0.2), width: 1),
+                      color: AppColors.purple.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                    child: const Icon(Icons.psychology_rounded, color: Color(0xFF8B5CF6), size: 14),
+                    child: const Icon(Icons.psychology_rounded, color: AppColors.purple, size: 12),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 7),
                   const Text(
                     'Strategic Recommendation',
                     style: TextStyle(
-                      color: Color(0xFF8B5CF6),
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                      letterSpacing: 0.5,
+                      color: AppColors.purple,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
                     ),
                   ),
                   const Spacer(),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF8B5CF6).withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFF8B5CF6).withOpacity(0.2), width: 1),
+                      color: AppColors.purple.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                     child: const Text(
-                      'AI GENERATED',
-                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0xFF8B5CF6), letterSpacing: 0.8),
+                      'AI',
+                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: AppColors.purple),
                     ),
                   ),
                 ]),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFF8B5CF6).withOpacity(0.2), width: 1),
+                    color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppColors.purple.withOpacity(0.15)),
                   ),
-                  child: _FormattedText(
-                    text: aiRec,
-                    style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                          height: 1.7,
+                  child: Text(
+                    aiRec,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          height: 1.5,
                           color: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
-                          fontSize: 14,
+                          fontSize: 12,
                         ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
               ],
               
               Row(children: [
-                Icon(Icons.access_time_rounded, size: 14, color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
-                const SizedBox(width: 6),
+                Icon(Icons.access_time_rounded, size: 12, color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary),
+                const SizedBox(width: 5),
                 Text(
                   _formatDate(widget.insight.createdAt),
-                  style: (Theme.of(context).textTheme.bodySmall ?? const TextStyle()).copyWith(
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                        fontWeight: FontWeight.w500,
-                        fontSize: 12,
+                        fontSize: 11,
                       ),
                 ),
               ]),
             ]),
-          ).animate().fadeIn(duration: 300.ms).slideY(begin: -0.1, end: 0),
+          ),
       ]),
     );
   }
@@ -1324,57 +1149,6 @@ class _PremiumInsightCardState extends State<_PremiumInsightCard> {
   }
 }
 
-class _FormattedText extends StatelessWidget {
-  final String text;
-  final TextStyle style;
-  final int? maxLines;
-
-  const _FormattedText({required this.text, required this.style, this.maxLines});
-
-  @override
-  Widget build(BuildContext context) {
-    final lines = text.split('\n');
-    if (lines.length == 1) return Text(text, style: style, maxLines: maxLines);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: lines.asMap().entries.map((entry) {
-        final index = entry.key;
-        final line = entry.value.trim();
-        if (line.startsWith('-') || line.startsWith('•')) {
-          final content = line.substring(1).trim();
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  margin: const EdgeInsets.only(top: 6),
-                  width: 4,
-                  height: 4,
-                  decoration: const BoxDecoration(color: Color(0xFF8B5CF6), shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    content,
-                    style: style,
-                    maxLines: maxLines != null ? maxLines! - index : null,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text(line, style: style, maxLines: maxLines != null ? maxLines! - index : null),
-        );
-      }).toList(),
-    );
-  }
-}
-
 class _SeverityBadge extends StatelessWidget {
   final String severity;
   final Color color;
@@ -1383,24 +1157,16 @@ class _SeverityBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.3), width: 1),
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withOpacity(0.25)),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ).animate(onPlay: (c) => c.repeat(period: 1500.ms)).fadeIn().fadeOut(delay: 750.ms),
-        const SizedBox(width: 6),
-        Text(
-          severity.toUpperCase(),
-          style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8),
-        ),
-      ]),
+      child: Text(
+        severity.toUpperCase(),
+        style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 0.5),
+      ),
     );
   }
 }
@@ -1414,35 +1180,39 @@ class _EmptyInsightsState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GlassCard(
-      padding: const EdgeInsets.all(48),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface1 : AppColors.lightSurface1,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+        ),
+      ),
       child: Column(children: [
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [AppColors.darkAccent.withOpacity(0.15), AppColors.purple.withOpacity(0.1)]),
+            color: AppColors.purple.withOpacity(0.1),
             shape: BoxShape.circle,
           ),
-          child: Icon(Icons.auto_awesome_rounded, size: 48, color: isDark ? AppColors.darkAccent : AppColors.lightAccent),
-        ).animate(onPlay: (c) => c.repeat(period: 3.seconds))
-         .scale(begin: const Offset(0.95, 0.95), end: const Offset(1.05, 1.05), duration: 1500.ms)
-         .then()
-         .scale(begin: const Offset(1.05, 1.05), end: const Offset(0.95, 0.95), duration: 1500.ms),
-        const SizedBox(height: 20),
+          child: const Icon(Icons.auto_awesome_rounded, size: 32, color: AppColors.purple),
+        ),
+        const SizedBox(height: 16),
         Text(
           'dashboard.no_insights'.tr(),
-          style: (Theme.of(context).textTheme.titleMedium ?? const TextStyle()).copyWith(
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.w600,
-            fontSize: 16,
+            fontSize: 15,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Text(
           'Insights will appear here once your competitors are scanned.',
           textAlign: TextAlign.center,
-          style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                fontSize: 14,
+                fontSize: 12,
               ),
         ),
       ]),
@@ -1460,18 +1230,18 @@ class _StatsGridLoading extends StatelessWidget {
       final isDesktop = width > 1200;
       final isLaptop = width > 900 && width <= 1200;
       final isTablet = width > 600 && width <= 900;
-      const card = SizedBox(height: 140, child: ShimmerLoading(width: double.infinity, height: double.infinity, borderRadius: 20));
+      const card = SizedBox(height: 110, child: ShimmerLoading(width: double.infinity, height: double.infinity, borderRadius: 8));
 
       if (isDesktop || isLaptop) {
-        return Row(children: List.generate(4, (i) => Expanded(child: Padding(padding: EdgeInsets.only(left: i == 0 ? 0 : 16), child: card))));
+        return Row(children: List.generate(4, (i) => Expanded(child: Padding(padding: EdgeInsets.only(left: i == 0 ? 0 : 12), child: card))));
       } else if (isTablet) {
         return const Column(children: [
-          Row(children: [Expanded(child: card), SizedBox(width: 16), Expanded(child: card)]),
-          SizedBox(height: 16),
-          Row(children: [Expanded(child: card), SizedBox(width: 16), Expanded(child: card)]),
+          Row(children: [Expanded(child: card), SizedBox(width: 12), Expanded(child: card)]),
+          SizedBox(height: 12),
+          Row(children: [Expanded(child: card), SizedBox(width: 12), Expanded(child: card)]),
         ]);
       } else {
-        return Column(children: List.generate(4, (i) => Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 12), child: card)));
+        return Column(children: List.generate(4, (i) => Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 10), child: card)));
       }
     });
   }
@@ -1485,9 +1255,9 @@ class _InsightsListLoading extends StatelessWidget {
     return Column(
       children: List.generate(
         3,
-        (i) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: const ShimmerLoading(width: double.infinity, height: 120, borderRadius: 20).animate(delay: Duration(milliseconds: 100 * i)).fadeIn(),
+        (i) => const Padding(
+          padding: EdgeInsets.only(bottom: 10),
+          child: ShimmerLoading(width: double.infinity, height: 100, borderRadius: 8),
         ),
       ),
     );
@@ -1503,53 +1273,55 @@ class _ErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GlassCard(
-      gradientBorder: AppColors.dangerGradient,
-      padding: const EdgeInsets.all(24),
-      animate: false,
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.danger.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.danger.withOpacity(0.2)),
+      ),
       child: Row(children: [
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: AppColors.danger.withOpacity(0.12), 
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.danger.withOpacity(0.2), width: 1),
+            color: AppColors.danger.withOpacity(0.1), 
+            borderRadius: BorderRadius.circular(8),
           ),
-          child: const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 24),
+          child: const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 20),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
               'Something went wrong', 
-              style: (Theme.of(context).textTheme.titleMedium ?? const TextStyle()).copyWith(
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
-                fontSize: 16,
+                fontSize: 14,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             Text(
               error,
-              style: (Theme.of(context).textTheme.bodySmall ?? const TextStyle()).copyWith(
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
-                fontSize: 13,
+                fontSize: 12,
               ),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
           ]),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 12),
         SizedBox(
-          height: 36,
+          height: 32,
           child: OutlinedButton.icon(
             onPressed: onRetry,
-            icon: const Icon(Icons.refresh_rounded, size: 16),
-            label: const Text('Retry', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            icon: const Icon(Icons.refresh_rounded, size: 14),
+            label: const Text('Retry', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.danger,
-              side: const BorderSide(color: AppColors.danger, width: 1.5),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              side: const BorderSide(color: AppColors.danger, width: 1),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
           ),
         ),

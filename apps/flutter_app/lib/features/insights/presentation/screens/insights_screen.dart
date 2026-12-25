@@ -788,6 +788,7 @@ class _InsightsList extends StatelessWidget {
 
 // ═══════════════════════════════════════════════════════════
 // INSIGHT CARD — Linear-like, compact
+// ✅ FIX: إخفاء البيانات الخام (HHI, CoV, charm endings) خلف "Tap to expand"
 // ═══════════════════════════════════════════════════════════
 class _InsightCard extends StatefulWidget {
   final AIInsight insight;
@@ -800,12 +801,58 @@ class _InsightCard extends StatefulWidget {
 class _InsightCardState extends State<_InsightCard> {
   bool _expanded = false;
 
+  // ✅ FIX: فصل الملخص التنفيذي عن البيانات الخام
+  String _getExecutiveSummary() {
+    final summary = widget.insight.summary;
+    
+    // إزالة البيانات الخام من الملخص المعروض
+    final lines = summary.split('\n');
+    final executiveLines = <String>[];
+    
+    for (final line in lines) {
+      final lower = line.toLowerCase();
+      // تخطي الأسطر التي تحتوي على بيانات إحصائية خام
+      if (lower.contains('hhi:') || 
+          lower.contains('cov:') || 
+          lower.contains('charm endings') ||
+          lower.contains('herfindahl') ||
+          lower.contains('coefficient of variation')) {
+        continue;
+      }
+      executiveLines.add(line);
+    }
+    
+    return executiveLines.join('\n').trim();
+  }
+
+  // ✅ FIX: استخراج البيانات الخام للعرض في القسم الموسع
+  List<String> _getRawMetrics() {
+    final summary = widget.insight.summary;
+    final lines = summary.split('\n');
+    final rawMetrics = <String>[];
+    
+    for (final line in lines) {
+      final lower = line.toLowerCase();
+      if (lower.contains('hhi:') || 
+          lower.contains('cov:') || 
+          lower.contains('charm endings') ||
+          lower.contains('herfindahl') ||
+          lower.contains('coefficient of variation')) {
+        rawMetrics.add(line.trim());
+      }
+    }
+    
+    return rawMetrics;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final severityColor = _getSeverityColor(widget.insight.severity);
     final typeIcon = _getTypeIcon(widget.insight.severity);
     final aiRec = (widget.insight as dynamic).aiRecommendation as String? ?? '';
+    final executiveSummary = _getExecutiveSummary();
+    final rawMetrics = _getRawMetrics();
 
     return GestureDetector(
       onTap: () => setState(() => _expanded = !_expanded),
@@ -864,8 +911,9 @@ class _InsightCardState extends State<_InsightCard> {
                         overflow: _expanded ? null : TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 4),
+                      // ✅ FIX: عرض الملخص التنفيذي فقط (بدون بيانات خام)
                       Text(
-                        widget.insight.summary,
+                        executiveSummary,
                         style: TextStyle(
                           fontSize: 12,
                           color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
@@ -915,6 +963,55 @@ class _InsightCardState extends State<_InsightCard> {
               const SizedBox(height: 12),
               Divider(color: isDark ? AppColors.darkBorder : AppColors.lightBorder, height: 1),
               const SizedBox(height: 12),
+              
+              // ✅ FIX: عرض البيانات الخام في قسم منفصل
+              if (rawMetrics.isNotEmpty) ...[
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Icon(Icons.analytics_rounded, color: AppColors.warning, size: 12),
+                  ),
+                  const SizedBox(width: 6),
+                  const Text(
+                    'Raw Metrics',
+                    style: TextStyle(
+                      color: AppColors.warning,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppColors.darkSurface2 : AppColors.lightSurface2,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppColors.warning.withOpacity(0.15)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: rawMetrics.map((metric) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        metric,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontFamily: 'monospace',
+                          color: isDark ? AppColors.darkSecondary : AppColors.lightSecondary,
+                        ),
+                      ),
+                    )).toList(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              
               if (aiRec.isNotEmpty) ...[
                 Row(children: [
                   Container(
